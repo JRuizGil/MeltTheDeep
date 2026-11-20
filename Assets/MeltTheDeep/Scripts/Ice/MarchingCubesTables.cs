@@ -2,9 +2,12 @@ using UnityEngine;
 using System.Collections.Generic;
 public static class MarchingCubesTables
 {
+    // Unused leftover buffer (the mesher has its own); safe to delete
     static float[] density = new float[8];
-    //fuente «Paul Bourke, Polygonising a scalar field»
-    //https://paulbourke.net/geometry/polygonise/
+    // Constant lookup tables for Marching Cubes. Source: Paul Bourke, "Polygonising a scalar field"
+    // https://paulbourke.net/geometry/polygonise/
+    // EdgeTable[cubeIndex]   -> 12-bit mask: which cube edges the surface crosses
+    // TriTable[cubeIndex, k] -> edge numbers, 3 per triangle, ended by -1
     #region EdgeTable
     public static readonly int[] EdgeTable = {
 0x0  , 0x109, 0x203, 0x30a, 0x406, 0x50f, 0x605, 0x70c,
@@ -302,9 +305,10 @@ public static readonly int[,] TriTable =
     };
     #endregion
     
-    public static readonly Vector3Int[] CornerOffsets = 
+    // Offset of each of the 8 cube corners from the cube's lowest corner (x, y, z)
+    public static readonly Vector3Int[] CornerOffsets =
     {
-        //8 esquinas, según la figura        
+        // Corner numbering must match Paul Bourke's figure (bottom face 0-3, top face 4-7)
         new Vector3Int(0, 0, 0), //0
         new Vector3Int(1, 0, 0), //1
         new Vector3Int(1, 1, 0), //2
@@ -314,9 +318,10 @@ public static readonly int[,] TriTable =
         new Vector3Int(1, 1, 1), //6
         new Vector3Int(0, 1, 1)  //7
     };
-    public static readonly int[,] EdgeCorners = 
+    // For each of the 12 cube edges: the two corner numbers it connects
+    public static readonly int[,] EdgeCorners =
     {
-        //12 parejas de esquinas
+        // edge number = row number (0..11)
         {0, 1},
         {1, 2},
         {2, 3},
