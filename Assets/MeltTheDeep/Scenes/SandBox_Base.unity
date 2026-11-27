@@ -1064,7 +1064,7 @@ MonoBehaviour:
   fillMode: 0
   gizmoSliceY: 6
   iceMaterial: {fileID: 2100000, guid: 1435b27e628ee8941886648896f81e64, type: 2}
-  chunkCells: 16
+  chunkCells: 18
   maxRebuildsPerFrame: 2
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

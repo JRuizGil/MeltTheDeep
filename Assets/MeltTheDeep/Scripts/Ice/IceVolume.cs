@@ -1,7 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEditor;
 using System;
 
 // Holds a 3D grid of "ice density" values (0 = empty, 1 = solid) and shows it as a mesh
@@ -220,11 +219,11 @@ public class IceVolume : MonoBehaviour
 
         if(chunks == null) return;
         Gizmos.matrix = transform.localToWorldMatrix;
-        for (int z = 0; z > chunkCount.z; z++)
+        for (int z = 0; z < chunkCount.z; z++)
         {
-            for (int y = 0; y > chunkCount.y; y++)
+            for (int y = 0; y < chunkCount.y; y++)
             {
-                for (int x = 0; x > chunkCount.x; x++)
+                for (int x = 0; x < chunkCount.x; x++)
                 {
                     GetChunkCubeRange(new Vector3Int(x,y,z), out Vector3Int min, out Vector3Int max);
                     Vector3 boxCenter = (Vector3)(min + max) * 0.5f * voxelSize;
@@ -234,6 +233,7 @@ public class IceVolume : MonoBehaviour
                 }
             }
         }
+        Gizmos.matrix = Matrix4x4.identity;
 
     }
     // Draws a small cube for every point at height y: blue = empty, red = solid
@@ -319,10 +319,11 @@ public class IceVolume : MonoBehaviour
     {
         // round up: 40/16 = 2.5 , three chunks( with plain int division the last one is lost)
         chunkCount = new Vector3Int(
-            Mathf.CeilToInt(CellCount.z / (float)chunkCells),
+            Mathf.CeilToInt(CellCount.x / (float)chunkCells),
             Mathf.CeilToInt(CellCount.y / (float)chunkCells),
             Mathf.CeilToInt(CellCount.z / (float)chunkCells)
         );
+        chunks = new IceChunk[chunkCount.x * chunkCount.y * chunkCount.z];
         //for chunkcount de z y x, todos los chunks van en (0,0,0) por que sus vertices ya vienen en su espacio de IceVolume.
         for (int z = 0; z < chunkCount.z; z++)
         {
@@ -344,8 +345,8 @@ public class IceVolume : MonoBehaviour
     public void MarkDirtyPoints(Vector3Int minPoint, Vector3Int maxPoint)
     {
         //A point p is read by cubes p-1 and p, so the cube range is [min-1, max], clamped to the grid
-        Vector3Int cubeMin = Vector3Int.Min(minPoint - Vector3Int.one, Vector3Int.zero);
-        Vector3Int cubeMax = Vector3Int.Max(maxPoint,CellCount- Vector3Int.one);
+        Vector3Int cubeMin = Vector3Int.Max(minPoint - Vector3Int.one, Vector3Int.zero);
+        Vector3Int cubeMax = Vector3Int.Min(maxPoint,CellCount- Vector3Int.one);
 
         //Box completely outside the box, nothing to do
         if(cubeMin.x > cubeMax.x || cubeMin.y > cubeMax.y || cubeMin.z > cubeMax.z) return;

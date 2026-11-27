@@ -35,6 +35,7 @@ public class IceChunk : MonoBehaviour
         // UInt32 indices allow more than 65535 vertices
         mesh = new Mesh{indexFormat = UnityEngine.Rendering.IndexFormat.UInt32};
         filter.sharedMesh = mesh;
+        renderer.sharedMaterial = material;
     }
     // Recomputes this chunk's mesh from the density data (lists are shared to save memory)
     public void Rebuild(List<Vector3> vertices, List<Vector3> normals, List<int> triangles)
