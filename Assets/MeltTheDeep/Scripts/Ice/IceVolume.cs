@@ -1,6 +1,8 @@
 using UnityEngine;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEditor;
+using System;
 
 // Holds a 3D grid of "ice density" values (0 = empty, 1 = solid) and shows it as a mesh
 // built with Marching Cubes. Attach to an empty GameObject.
@@ -26,16 +28,27 @@ public class IceVolume : MonoBehaviour
     [SerializeField] private int gizmoSliceY = 0; // which horizontal layer to draw as debug gizmos
 
     // Child object that displays and collides with the ice mesh
+    /*
     private GameObject meshObject;
     private MeshFilter meshFilter;
     private MeshRenderer meshRenderer;
     private MeshCollider meshCollider;
+    */
+
     private Mesh iceMesh;
     [SerializeField] private Material iceMaterial;
     // Reusable lists that hold the mesh data before sending it to the Mesh
     private List<Vector3> vertices = new List<Vector3>();
     private List<Vector3> normals = new List<Vector3>();
     private List<int> triangles = new List<int>();
+
+    [Header("Chunks")]
+    [SerializeField] int chunkCells = 16; //cubes per chunk side
+    [SerializeField] int maxRebuildsPerFrame = 2; // max chunks rebuilt in one frame
+
+    IceChunk[] chunks; // all chunks in one flat array
+    Vector3Int chunkCount; // chunks per axis (3, 2, 3)
+    readonly Queue<IceChunk> dirtyQueue = new Queue<IceChunk>();
 
     #endregion
 
@@ -69,6 +82,7 @@ public class IceVolume : MonoBehaviour
             }
         }
     }
+    /*
     #region Tests (use with size = 0.25 -> 1 cell, 2x2x2 points, Play mode only)
     // Right-click menu tests: one cube with few corners active, to check each Marching Cubes case
     [ContextMenu("Test: one corner")]
@@ -113,7 +127,7 @@ public class IceVolume : MonoBehaviour
         RebuildMesh();
     }
     #endregion
-
+    */
     // Returns the starting density (0..1) of the point (x, y, z) depending on the fill shape
     float FillValue(int x, int y, int z)
     {
@@ -136,12 +150,9 @@ public class IceVolume : MonoBehaviour
     void Awake()
     {
         // Build the data, create the mesh object, and draw the first mesh
-        Initialize();
-        CreateMeshObject();
-        vertices.Clear();
-        normals.Clear();
-        triangles.Clear();
-        RebuildMesh();
+        Initialize();//fill the density grid
+        CreateChunks();// divides the cube in 18 chunks
+        RebuildAllImmediate();// build them all intantly in initialization
     }
     #region Ice generation Methods
     // Converts 3D grid coordinates into the position inside the flat density array
@@ -207,6 +218,23 @@ public class IceVolume : MonoBehaviour
         Gizmos.DrawWireCube(transform.TransformPoint(size * 0.5f), size);
         GizmoSliceY(gizmoSliceY);
 
+        if(chunks == null) return;
+        Gizmos.matrix = transform.localToWorldMatrix;
+        for (int z = 0; z > chunkCount.z; z++)
+        {
+            for (int y = 0; y > chunkCount.y; y++)
+            {
+                for (int x = 0; x > chunkCount.x; x++)
+                {
+                    GetChunkCubeRange(new Vector3Int(x,y,z), out Vector3Int min, out Vector3Int max);
+                    Vector3 boxCenter = (Vector3)(min + max) * 0.5f * voxelSize;
+                    Vector3 boxSize = (Vector3)(max - min) * voxelSize;
+                    Gizmos.color = chunks[ChunkIndex(x,y,z)].IsQueued ? Color.red : Color.green;
+                    Gizmos.DrawWireCube(boxCenter, boxSize);
+                }
+            }
+        }
+
     }
     // Draws a small cube for every point at height y: blue = empty, red = solid
     void GizmoSliceY(int y)
@@ -223,7 +251,7 @@ public class IceVolume : MonoBehaviour
             }
         }
     }
-
+/*
     // Creates a child object "IceMesh" with MeshFilter (holds the mesh), MeshRenderer (draws it)
     // and MeshCollider (so the player can walk on it)
     void CreateMeshObject()
@@ -273,6 +301,127 @@ public class IceVolume : MonoBehaviour
         meshCollider.sharedMesh = iceMesh;
         Debug.Log($"[{name}] mesh ({fillMode}): {vertices.Count} vertices, {triangles.Count / 3} triangles");
     }
+*/
+    #region GenerateChunks
+    int ChunkIndex(int x, int y, int z)
+    {
+        return x + chunkCount.x * (y + chunkCount.y * z);
+    }
 
+    public void GetChunkCubeRange(Vector3Int coord, out Vector3Int cubeMin, out Vector3Int cubeMaxExclusive)
+    {
+        cubeMin = coord * chunkCells;
+        cubeMaxExclusive = Vector3Int.Min(cubeMin + Vector3Int.one * chunkCells, CellCount);
+    }
 
+    //create all chunks objects as chilren of this volume
+    void CreateChunks()
+    {
+        // round up: 40/16 = 2.5 , three chunks( with plain int division the last one is lost)
+        chunkCount = new Vector3Int(
+            Mathf.CeilToInt(CellCount.z / (float)chunkCells),
+            Mathf.CeilToInt(CellCount.y / (float)chunkCells),
+            Mathf.CeilToInt(CellCount.z / (float)chunkCells)
+        );
+        //for chunkcount de z y x, todos los chunks van en (0,0,0) por que sus vertices ya vienen en su espacio de IceVolume.
+        for (int z = 0; z < chunkCount.z; z++)
+        {
+            for (int y = 0; y < chunkCount.y; y++)
+            {
+                for (int x = 0; x < chunkCount.x; x++)
+                {
+                    GameObject go = new GameObject();
+                    //false = keep local position at (0,0,0) : vertices are already in volume space
+                    go.transform.SetParent(transform,false);
+                    IceChunk chunk = go.AddComponent<IceChunk>();
+                    chunk.Initialize(this,new Vector3Int(x, y, z),iceMaterial);
+                    chunks[ChunkIndex(x,y,z)] = chunk;
+                }
+            }
+        }
+    }
+    //call once after changing densities in a box of points (min..max, inclusive) 
+    public void MarkDirtyPoints(Vector3Int minPoint, Vector3Int maxPoint)
+    {
+        //A point p is read by cubes p-1 and p, so the cube range is [min-1, max], clamped to the grid
+        Vector3Int cubeMin = Vector3Int.Min(minPoint - Vector3Int.one, Vector3Int.zero);
+        Vector3Int cubeMax = Vector3Int.Max(maxPoint,CellCount- Vector3Int.one);
+
+        //Box completely outside the box, nothing to do
+        if(cubeMin.x > cubeMax.x || cubeMin.y > cubeMax.y || cubeMin.z > cubeMax.z) return;
+
+        //integer division: witch chunks contain those cubes
+        Vector3Int chunkMin = new Vector3Int(cubeMin.x / chunkCells, cubeMin.y / chunkCells, cubeMin.z / chunkCells);
+        Vector3Int chunkMax = new Vector3Int(cubeMax.x / chunkCells, cubeMax.y / chunkCells, cubeMax.z / chunkCells);
+
+        for (int z = chunkMin.z ; z <= chunkMax.z; z++)
+        {
+            for (int y = chunkMin.y ; y <= chunkMax.y; y++)
+            {
+                for (int x = chunkMin.x ; x <= chunkMax.x; x++)
+                {
+                    IceChunk chunk = chunks[ChunkIndex(x,y,z)];
+                    //only add it if it isnt already waiting(no duplicates)
+
+                    if (!chunk.IsQueued)
+                    {
+                        chunk.IsQueued = true;
+                        dirtyQueue.Enqueue(chunk);
+                    }
+                }
+            }
+        }
+    }
+    // rebuilds all chunks inmediatelly, only used in initializing
+    public void RebuildAllImmediate()
+    {
+        dirtyQueue.Clear();
+        foreach (IceChunk chunk in chunks)
+        {
+            chunk.IsQueued = false;
+            chunk.Rebuild(vertices, normals, triangles);
+        }
+    }
+
+    //after all updates, update a little chunks per frame
+
+    void LateUpdate()
+    {
+        int done = 0;
+        while (dirtyQueue.Count> 0 && done < maxRebuildsPerFrame)
+        {
+            IceChunk chunk = dirtyQueue.Dequeue();
+            chunk.IsQueued = false;
+            chunk.Rebuild(vertices, normals,triangles);
+            done++;
+        }
+    }
+    
+    [ContextMenu("Test : dig at chunk corner")]
+    void TestDig()
+    {
+        if(!Application.isPlaying){Debug.LogWarning("Run in play mode"); return;}
+
+        int r = 2;
+        // Point 16 on x and z = border between chunks; y 18= near the surface
+        Vector3Int center = new Vector3Int(chunkCells,18, chunkCells);
+
+        for(int dz = -r; dz <= r ; dz++)
+        {
+            for(int dy = -r; dy <= r; dy++)
+            {
+                for(int dx = -r; dx <= r; dx++)
+                {
+                    if(dx * dx + dy * dy + dz * dz <= r * r)
+                    {
+                        SetDensity(center.x + dx, center.y + dy, center.z + dz, 0f);
+                    }
+                }
+            }
+        }
+        MarkDirtyPoints(center - Vector3Int.one * r, center + Vector3Int.one * r);
+        Debug.Log($"Chuns queued for rebuild{dirtyQueue.Count}");
+    }
+
+    #endregion
 }

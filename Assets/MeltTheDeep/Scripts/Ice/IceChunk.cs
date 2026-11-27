@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using System.Numerics;
-using UnityEditor.SceneManagement;
 using UnityEngine;
+
 
 // One piece (chunk) of the ice volume: 16x16x16 cubes with its own mesh and collider.
 // Only chunks that change get rebuilt, instead of the whole ice.
@@ -38,14 +37,40 @@ public class IceChunk : MonoBehaviour
         filter.sharedMesh = mesh;
     }
     // Recomputes this chunk's mesh from the density data (lists are shared to save memory)
-    public void Rebuild(List<Vector3Int> vertices, List<int> triangles)
+    public void Rebuild(List<Vector3> vertices, List<Vector3> normals, List<int> triangles)
     {
+        //Empty the shared lists: another chunk used them just before
+        vertices.Clear();
+        normals.Clear();
+        triangles.Clear();
 
+        //Ask volumes witch cubes belong to this chunk
+        volume.GetChunkCubeRange(coord, out Vector3Int cubeMin, out Vector3Int cubeMaxExclusive);
+
+        //Run marching cubes only on those cubes
+        MarchingCubesMesher.Build(volume, cubeMin, cubeMaxExclusive,vertices, normals,triangles,IceVolume.IsoLevel);
+
+        //refill the same mesh
+        mesh.Clear();
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetTriangles(triangles,0, true);
+
+        //collider: set the null first to force a refresh
+        // if the chunk is empty, leave it null(an empty mesh collider gives an error)
+        meshCollider.sharedMesh = null;
+        if(triangles.Count > 0)
+        {
+            meshCollider.sharedMesh = mesh;
+        }
     }
-    void CreateChunks()
+
+    void OnDestroy()
     {
-
+        if(mesh != null)
+        {
+            Destroy(mesh);
+        }
     }
-
-
+    
 }
