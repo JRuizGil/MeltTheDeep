@@ -32,9 +32,13 @@ public static class DeepDiveImport
     // Bakea las luces fijas (emergencia, salida, lucernarios) en lightmaps y sondas de luz.
     // El sol queda Mixed (sombras dinámicas cerca, sombras bakeadas lejos) para que el jugador y el hielo sigan haciendo sombra.
     [MenuItem("Tools/Deep Dive Frozen/Bake lighting")]
-    public static void BakeLighting()
+    public static void BakeLighting() => BakeScene($"{Root}/DeepDiveFrozen_Test.unity");
+
+    [MenuItem("Tools/Deep Dive Frozen/Bake lighting (merged pool scene)")]
+    public static void BakeMergedScene() => BakeScene("Assets/MeltTheDeep/Scenes/DeepDive_Piscina.unity");
+
+    static void BakeScene(string scenePath)
     {
-        var scenePath = $"{Root}/DeepDiveFrozen_Test.unity";
         var scene = EditorSceneManager.OpenScene(scenePath);
 
         // Luces
@@ -110,7 +114,7 @@ public static class DeepDiveImport
             ao = true, aoMaxDistance = 1f,
         };
         try { ls.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU; } catch { ls.lightmapper = LightingSettings.Lightmapper.ProgressiveCPU; }
-        var lsPath = $"{Root}/DeepDiveFrozen_Lighting.lighting";
+        var lsPath = scene.name == "DeepDiveFrozen_Test" ? $"{Root}/DeepDiveFrozen_Lighting.lighting" : $"{Path.GetDirectoryName(scenePath).Replace("\\", "/")}/{scene.name}_Lighting.lighting";
         AssetDatabase.DeleteAsset(lsPath);
         AssetDatabase.CreateAsset(ls, lsPath);
         Lightmapping.lightingSettings = ls;
@@ -128,6 +132,32 @@ public static class DeepDiveImport
     {
         EditorSceneManager.OpenScene($"{Root}/DeepDiveFrozen_Test.unity");
         Shoot("B");
+        if (Application.isBatchMode) EditorApplication.Exit(0);
+    }
+
+    // Captura de la escena combinada con el hielo generado (sin guardar la escena)
+    public static void CaptureMerged()
+    {
+        EditorSceneManager.OpenScene("Assets/MeltTheDeep/Scenes/DeepDive_Piscina.unity");
+        foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None).Where(b => b.GetType().Name == "IceVolume"))
+            mb.GetType().GetMethod("Awake", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.Invoke(mb, null);
+        var cam = Camera.main;
+        var outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../Arte/DeepDiveCongelado/Capturas/Unity"));
+        var shots = new (string, Vector3, Vector3, float)[] {
+            ("M01_jugador", cam ? cam.transform.position : new Vector3(0, 1.7f, -12.5f), cam ? cam.transform.position + cam.transform.forward * 10 : new Vector3(0, 0, 0), 70),
+            ("M02_piscina_desde_pasarela", new Vector3(-14.3f, 7.6f, -14), new Vector3(0, -1, 0), 70),
+            ("M03_borde", new Vector3(6, 2.2f, 12), new Vector3(0, -2, 0), 70) };
+        var camGo = new GameObject("TmpCam"); var c = camGo.AddComponent<Camera>(); c.nearClipPlane = 0.05f; c.farClipPlane = 400;
+        c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = RenderSettings.fogColor;
+        var rt = new RenderTexture(1280, 720, 24); c.targetTexture = rt;
+        foreach (var (name, pos, look, fov) in shots)
+        {
+            camGo.transform.position = pos; camGo.transform.LookAt(look); c.fieldOfView = fov; c.Render();
+            RenderTexture.active = rt; var t = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            t.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0); t.Apply();
+            File.WriteAllBytes(Path.Combine(outDir, name + ".png"), t.EncodeToPNG()); Object.DestroyImmediate(t);
+        }
+        RenderTexture.active = null; c.targetTexture = null; Object.DestroyImmediate(rt); Object.DestroyImmediate(camGo);
         if (Application.isBatchMode) EditorApplication.Exit(0);
     }
 
