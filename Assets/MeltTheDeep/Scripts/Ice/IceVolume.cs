@@ -42,8 +42,11 @@ public class IceVolume : MonoBehaviour
     private List<int> triangles = new List<int>();
 
     [Header("Chunks")]
-    [SerializeField] int chunkCells = 16; //cubes per chunk side
-    [SerializeField] int maxRebuildsPerFrame = 2; // max chunks rebuilt in one frame
+    // Cubes per chunk side. Small chunks = cheap rebuilds: the jet rebuilds every frame while melting
+    [SerializeField] int chunkCells = 8;
+    // Max chunks rebuilt in one frame. It must cover every chunk one melt touches (up to 3 per axis
+    // with 2 m chunks = 27): rebuilt in different frames, their shared borders don't match and crack.
+    [SerializeField] int maxRebuildsPerFrame = 27;
 
     IceChunk[] chunks; // all chunks in one flat array
     Vector3Int chunkCount; // chunks per axis (3, 2, 3)
@@ -425,4 +428,82 @@ public class IceVolume : MonoBehaviour
     }
 
     #endregion
+
+    #region  MeltIce    // Lowers density inside a sphere with a smooth falloff and returns the density actually removed.
+    // 'amount' is the loss at the center for this frame: the caller already multiplied by deltaTime.
+    public float Melt(Vector3 worldCenter, float radius, float amount)
+    {
+        if (amount <= 0f || radius < 0.01f) return 0f;
+
+        Vector3 center = transform.InverseTransformPoint(worldCenter);
+
+        // Bounding box in point space: metres / voxelSize, Floor for the min and Ceil for the max
+        Vector3Int min = Vector3Int.Max(Vector3Int.FloorToInt((center - Vector3.one * radius) / voxelSize), Vector3Int.zero);
+        Vector3Int max = Vector3Int.Min(Vector3Int.CeilToInt((center + Vector3.one * radius) / voxelSize), PointCount - Vector3Int.one);
+
+        float r2 = radius * radius;
+        float removed = 0f;
+
+        for (int z = min.z; z <= max.z; z++)
+        {
+            for (int y = min.y; y <= max.y; y++)
+            {
+                for (int x = min.x; x <= max.x; x++)
+                {
+                    // Distance in metres, squared: no sqrt needed
+                    float d2 = (GetLocalPosition(x, y, z) - center).sqrMagnitude;
+                    if (d2 > r2) continue;
+
+                    int i = Index(x, y, z);
+                    float old = density[i];
+                    if (old <= 0f) continue; // air (and the closed border) stays untouched
+
+                    // (1 - t²)² with t = d / r: 1 at the center, 0 at the edge, smooth slope
+                    float k = 1f - d2 / r2;
+                    float now = Mathf.Max(0f, old - amount * k * k);
+                    density[i] = now;
+                    removed += old - now; // count what really left, not what we asked for
+                }
+            }
+        }
+
+        if (removed <= 0f) return 0f;
+
+        // Ice one voxel thin can't be drawn by marching cubes: it shows as floating flakes full of holes.
+        // Melt every solid point that has air on both sides along any axis (box grown by 1: neighbours changed too).
+        min = Vector3Int.Max(min - Vector3Int.one, Vector3Int.one);
+        max = Vector3Int.Min(max + Vector3Int.one, PointCount - Vector3Int.one * 2);
+        for (int z = min.z; z <= max.z; z++)
+        {
+            for (int y = min.y; y <= max.y; y++)
+            {
+                for (int x = min.x; x <= max.x; x++)
+                {
+                    int i = Index(x, y, z);
+                    float d = density[i];
+                    if (d < IsoLevel) continue;
+
+                    bool thin = (density[Index(x - 1, y, z)] < IsoLevel && density[Index(x + 1, y, z)] < IsoLevel)
+                             || (density[Index(x, y - 1, z)] < IsoLevel && density[Index(x, y + 1, z)] < IsoLevel)
+                             || (density[Index(x, y, z - 1)] < IsoLevel && density[Index(x, y, z + 1)] < IsoLevel);
+                    if (!thin) continue;
+
+                    density[i] = 0f;
+                    removed += d; // it melts, so it counts as water too
+                }
+            }
+        }
+
+        // One dirty call per melt, never one per point
+        MarkDirtyPoints(min, max);
+        return removed;
+    }
+
+    // The only density -> litres conversion: one unit fills one voxel (0.25³ m³ = 15.625 L)
+    public float DensityToLitres(float amount)
+    {
+        return amount * voxelSize * voxelSize * voxelSize * 1000f;
+    }
+
+#endregion
 }
