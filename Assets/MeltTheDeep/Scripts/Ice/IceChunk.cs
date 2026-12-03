@@ -23,8 +23,8 @@ public class IceChunk : MonoBehaviour
 
         // Readable name in the Hierarchy, e.g. "IceChunk_2_0_1"
         gameObject.name = $"IceChunk_{coord.x}_{coord.y}_{coord.z}_";
-        // Put the chunk on the "Ice" layer so raycasts can target only ice
-        gameObject.layer = LayerMask.NameToLayer("Ice");
+        // Same layer as its volume: ice and rock are chosen in the Inspector, not hard-coded
+        gameObject.layer = volume.gameObject.layer;
 
         // MeshFilter holds the mesh, MeshRenderer draws it, MeshCollider makes it solid
         filter=gameObject.AddComponent<MeshFilter>();
