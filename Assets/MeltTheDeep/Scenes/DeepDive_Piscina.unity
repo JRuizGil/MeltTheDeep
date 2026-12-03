@@ -159,7 +159,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &25796752
 Transform:
   m_ObjectHideFlags: 0
@@ -763,10 +763,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MeltTheDeep.Tools.JetTool
   jetAction: {fileID: 2501941358535089483, guid: 7cfef535e74127140a819217558a7fd9, type: 3}
   playerCamera: {fileID: 1739881734}
-  ice: {fileID: 2114312692}
   iceMask:
     serializedVersion: 2
-    m_Bits: 8
+    m_Bits: 136
   range: 10
   radius: 1
   meltRate: 1
@@ -882,7 +881,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &426482410
 Transform:
   m_ObjectHideFlags: 0
@@ -1468,7 +1467,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &652719416
 Transform:
   m_ObjectHideFlags: 0
@@ -1823,7 +1822,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &805426105
 Transform:
   m_ObjectHideFlags: 0
@@ -6121,6 +6120,62 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: af3f861a34a75404a844a7e0bf64f2f4, type: 3}
   m_PrefabInstance: {fileID: 1483674794}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1493195713
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1493195715}
+  - component: {fileID: 1493195714}
+  m_Layer: 7
+  m_Name: RockVolume
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1493195714
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1493195713}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 049a97b991907d04c8badfeb0affbfc6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::IceVolume
+  size: {x: 28, y: 6, z: 28}
+  voxelSize: 0.25
+  iceHeight: 6
+  fillMode: 2
+  gizmoSliceY: 6
+  iceMaterial: {fileID: 2100000, guid: 1070003554681ed44bdedd9b4f8f83bf, type: 2}
+  chunkCells: 8
+  maxRebuildsPerFrame: 2
+  shape: {fileID: 11400000, guid: 64f4b0ed75ca8114ab1c94cb16031c07, type: 2}
+  invert: 1
+  wall: 1
+  meltable: 0
+--- !u!4 &1493195715
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1493195713}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -14, y: -6, z: -14}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!64 &1520878178
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -7044,7 +7099,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1789328693
 Transform:
   m_ObjectHideFlags: 0
@@ -11021,7 +11076,7 @@ Transform:
   m_GameObject: {fileID: 2114312690}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -8, y: -6, z: -8}
+  m_LocalPosition: {x: -14, y: -6, z: -14}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -11039,14 +11094,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 049a97b991907d04c8badfeb0affbfc6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IceVolume
-  size: {x: 16, y: 6, z: 16}
+  size: {x: 28, y: 6, z: 28}
   voxelSize: 0.25
   iceHeight: 6
-  fillMode: 0
+  fillMode: 2
   gizmoSliceY: 6
   iceMaterial: {fileID: 2100000, guid: 1435b27e628ee8941886648896f81e64, type: 2}
   chunkCells: 8
-  maxRebuildsPerFrame: 2
+  maxRebuildsPerFrame: 27
+  shape: {fileID: 11400000, guid: 64f4b0ed75ca8114ab1c94cb16031c07, type: 2}
+  invert: 0
+  wall: 1
+  meltable: 1
 --- !u!64 &2132088153
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -11079,4 +11138,5 @@ SceneRoots:
   - {fileID: 728435371}
   - {fileID: 2098543187}
   - {fileID: 2114312691}
+  - {fileID: 1493195715}
   - {fileID: 1234489096}

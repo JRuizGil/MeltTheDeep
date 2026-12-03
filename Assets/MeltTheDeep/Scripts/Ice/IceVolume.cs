@@ -15,9 +15,7 @@ public class IceVolume : MonoBehaviour
 
     [Tooltip("Size of each voxel (grid cell) in world units")]
     [SerializeField] private float voxelSize = 0.25f;
-    [SerializeField, Range(0f, 6f)] float iceHeight = 4.5f; // water level used by the Pool shape
-    public enum FillMode { Pool, Sphere }                    // initial shape of the ice
-
+    [SerializeField, Range(0f, 6f)] float iceHeight = 4.5f; // ice top height used by the Pool and Shaped fills
     [SerializeField] FillMode fillMode = FillMode.Pool;
     private float[] density; // all density values in one flat array (see Index)
 
@@ -52,13 +50,25 @@ public class IceVolume : MonoBehaviour
     Vector3Int chunkCount; // chunks per axis (3, 2, 3)
     readonly Queue<IceChunk> dirtyQueue = new Queue<IceChunk>();
 
+    public enum FillMode { Pool, Sphere, Shaped }
+
+    [Header("Shaped mode")]
+    [SerializeField] PoolModuleShape shape;
+    [SerializeField] bool invert;          // true = rock: the shell around the shape
+    [SerializeField, Min(0.25f)] float wall = 1f; // rock thickness
+    [SerializeField] bool meltable = true; // rock = false
+
     #endregion
 
     // Creates the density array from size and voxelSize and fills it with the chosen shape.
-    // Right-click the component in the Inspector > "Generate Ice" to run it manually.
-    [ContextMenu("Generate Ice")]
-    public void Initialize()
+    // Returns false (and builds nothing) if the setup is invalid.
+    public bool Initialize()
     {
+        if (fillMode == FillMode.Shaped && shape == null)
+        {
+            Debug.LogError($"[{name}] Shaped fill needs a PoolModuleShape asset.", this);
+            return false;
+        }
         // Cubes per axis = size / voxelSize (e.g. 10/0.25 = 40, 6/0.25 = 24, 40)
         CellCount = new Vector3Int(
             Mathf.RoundToInt(size.x / voxelSize),
@@ -83,7 +93,12 @@ public class IceVolume : MonoBehaviour
                 }
             }
         }
+        return true;
     }
+
+    // Right-click the component in the Inspector > "Generate Ice" to fill the grid without Play
+    [ContextMenu("Generate Ice")]
+    void GenerateIce() => Initialize();
     /*
     #region Tests (use with size = 0.25 -> 1 cell, 2x2x2 points, Play mode only)
     // Right-click menu tests: one cube with few corners active, to check each Marching Cubes case
@@ -130,20 +145,31 @@ public class IceVolume : MonoBehaviour
     }
     #endregion
     */
-    // Returns the starting density (0..1) of the point (x, y, z) depending on the fill shape
+    // Signed distance (metres, > 0 = solid) to density, with a smooth 1-voxel edge for marching cubes
+    float ToDensity(float d) => Mathf.Clamp01(0.5f + d / voxelSize);
+
+    // Returns the starting density (0..1) of the point (x, y, z) for the chosen fill shape
     float FillValue(int x, int y, int z)
     {
+        Vector3 p = GetLocalPosition(x, y, z);
         switch (fillMode)
         {
             case FillMode.Pool:
-                // Ice below iceHeight, empty above; the /voxelSize makes a smooth 1-voxel transition
-                return Mathf.Clamp01(0.5f + (iceHeight - y * voxelSize) / voxelSize);
+                return ToDensity(iceHeight - p.y);
+
             case FillMode.Sphere:
-                Vector3 p = new Vector3(x, y, z) * voxelSize;
-                // Radius = half the smallest side, minus 2 voxels so the sphere never touches the border
-                float radius = Mathf.Min(size.x, size.y, size.z) * 0.5f - 2 * voxelSize;
-                // Inside the radius = ice, outside = air (smooth edge), measured from the volume center
-                return Mathf.Clamp01(0.5f + (radius - Vector3.Distance(p, size * 0.5f)) / voxelSize);
+                // Radius = half the smallest side minus 2 voxels, so it never touches the border
+                float radius = Mathf.Min(size.x, size.y, size.z) * 0.5f - 2f * voxelSize;
+                return ToDensity(radius - Vector3.Distance(p, size * 0.5f));
+
+            case FillMode.Shaped:
+                Vector3 c = new Vector3(size.x, 0f, size.z) * 0.5f;
+                if (!invert) return ToDensity(shape.Distance(p, c, iceHeight, voxelSize));
+                // Rock: shape without lid (else it fills the air above), pushed out half a voxel
+                // (no z-fighting with the ice), kept only as a 'wall'-thick shell
+                float d = shape.Distance(p, c, float.PositiveInfinity, voxelSize) + voxelSize * 0.5f;
+                return ToDensity(Mathf.Min(-d, d + wall));
+
             default:
                 return 1f;
         }
@@ -152,7 +178,11 @@ public class IceVolume : MonoBehaviour
     void Awake()
     {
         // Build the data, create the mesh object, and draw the first mesh
-        Initialize();//fill the density grid
+        if (!Initialize())
+        {
+            enabled = false; // one clear error instead of a NullReference on every GetDensity / Melt
+            return;
+        }
         CreateChunks();// divides the cube in 18 chunks
         RebuildAllImmediate();// build them all intantly in initialization
     }
@@ -433,7 +463,7 @@ public class IceVolume : MonoBehaviour
     // 'amount' is the loss at the center for this frame: the caller already multiplied by deltaTime.
     public float Melt(Vector3 worldCenter, float radius, float amount)
     {
-        if (amount <= 0f || radius < 0.01f) return 0f;
+        if (!meltable || amount <= 0f || radius < 0.01f) return 0f;
 
         Vector3 center = transform.InverseTransformPoint(worldCenter);
 
@@ -505,5 +535,6 @@ public class IceVolume : MonoBehaviour
         return amount * voxelSize * voxelSize * voxelSize * 1000f;
     }
 
-#endregion
+    #endregion
+
 }

@@ -8,7 +8,6 @@ namespace MeltTheDeep.Tools
     {
         [SerializeField] InputActionReference jetAction;
         [SerializeField] Camera playerCamera;
-        [SerializeField] IceVolume ice;
         [SerializeField] LayerMask iceMask;
 
         [Header("Jet")]
@@ -31,12 +30,14 @@ namespace MeltTheDeep.Tools
         bool hasHit;
         Vector3 lastCenter;
         Transform cam;
+        Collider lastCollider; // cache: GetComponentInParent only when the hit collider changes
+        IceVolume lastVolume;
 
         void Awake()
         {
-            if (jetAction == null || playerCamera == null || ice == null)
+            if (jetAction == null || playerCamera == null)
             {
-                Debug.LogError("JetTool: assign jetAction, playerCamera and ice in the Inspector.", this);
+                Debug.LogError("JetTool: assign jetAction and playerCamera in the Inspector.", this);
                 enabled = false; // one clear error instead of a NullReference every frame
                 return;
             }
@@ -59,11 +60,19 @@ namespace MeltTheDeep.Tools
             lastCenter = hit.point - hit.normal * digOffset;
             Debug.DrawLine(cam.position, hit.point, Color.cyan);
 
-            // Rate x deltaTime: same litres per second at 30 or 120 fps
-            float removed = ice.Melt(lastCenter, radius, meltRate * Time.deltaTime);
-            if (removed <= 0f) return;
+            // Melt whatever volume was hit: rock (meltable = false) returns 0, so the jet never melts through it.
+            // Hierarchy search only when the hit collider changes
+            if (hit.collider != lastCollider)
+            {
+                lastCollider = hit.collider;
+                lastVolume = lastCollider.GetComponentInParent<IceVolume>();
+            }
+            IceVolume volume = lastVolume;
+            if (volume == null) return;
+            float removed = volume.Melt(lastCenter, radius, meltRate * Time.deltaTime);
+            if (removed <= 0f) return; // rock or already-melted air: no 0-litre events
 
-            float litres = ice.DensityToLitres(removed);
+            float litres = volume.DensityToLitres(removed);
             litresTotal += litres;
             Melted?.Invoke(hit.point, hit.normal, litres);
 
