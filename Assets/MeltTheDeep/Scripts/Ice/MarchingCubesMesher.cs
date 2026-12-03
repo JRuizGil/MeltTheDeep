@@ -67,6 +67,16 @@ public static class MarchingCubesMesher
                     // TriTable[idx] lists edge numbers in groups of 3 (one triangle each), ended by -1
                     for (int k = 0; MarchingCubesTables.TriTable[idx, k] != -1; k += 3)
                     {
+                        int e0 = MarchingCubesTables.TriTable[idx, k];
+                        int e1 = MarchingCubesTables.TriTable[idx, k + 1];
+                        int e2 = MarchingCubesTables.TriTable[idx, k + 2];
+
+                        // Skip zero-area triangles (corner exactly on iso): they add useless vertices
+                        // and degenerate faces that the MeshCollider can choke on
+                        Vector3 a = EdgeVertexPositions[e0];
+                        if (Vector3.Cross(EdgeVertexPositions[e1] - a, EdgeVertexPositions[e2] - a).sqrMagnitude < 1e-10f)
+                            continue;
+
                         // b = index of the first new vertex; the 3 new vertices get indices b, b+1, b+2
                         int b = vertices.Count;
                         triangles.Add(b);
