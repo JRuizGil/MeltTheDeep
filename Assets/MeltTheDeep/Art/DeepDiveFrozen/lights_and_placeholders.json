@@ -1,0 +1,379 @@
+{
+ "conversion": "Unity = (-x_blender, z_blender, -y_blender)  [FBX -Z forward, Y up, Apply Transform]",
+ "lights": [
+  {
+   "name": "LGT_Sun_Overcast",
+   "type": "SUN",
+   "unity_pos": [
+    -0.0,
+    40.0,
+    -0.0
+   ],
+   "blender_pos": [
+    0.0,
+    0.0,
+    40.0
+   ],
+   "color": [
+    0.78,
+    0.86,
+    1.0
+   ],
+   "blender_energy_W": 0.8999999761581421
+  },
+  {
+   "name": "LGT_Skylight_Shaft_S",
+   "type": "SPOT",
+   "unity_pos": [
+    -1.5,
+    14.5,
+    9.0
+   ],
+   "blender_pos": [
+    1.5,
+    -9.0,
+    14.5
+   ],
+   "color": [
+    0.8,
+    0.9,
+    1.0
+   ],
+   "blender_energy_W": 1200.0
+  },
+  {
+   "name": "LGT_Skylight_Shaft_N",
+   "type": "SPOT",
+   "unity_pos": [
+    2.0,
+    14.5,
+    -7.0
+   ],
+   "blender_pos": [
+    -2.0,
+    7.0,
+    14.5
+   ],
+   "color": [
+    0.8,
+    0.9,
+    1.0
+   ],
+   "blender_energy_W": 1200.0
+  },
+  {
+   "name": "LGT_Collapse_Fill",
+   "type": "AREA",
+   "unity_pos": [
+    13.5,
+    9.0,
+    20.0
+   ],
+   "blender_pos": [
+    -13.5,
+    -20.0,
+    9.0
+   ],
+   "color": [
+    0.75,
+    0.85,
+    1.0
+   ],
+   "blender_energy_W": 1500.0
+  },
+  {
+   "name": "LGT_Emergency_Amber_01",
+   "type": "POINT",
+   "unity_pos": [
+    11.2,
+    2.6,
+    14.0
+   ],
+   "blender_pos": [
+    -11.2,
+    -14.0,
+    2.6
+   ],
+   "color": [
+    1.0,
+    0.55,
+    0.18
+   ],
+   "blender_energy_W": 60.0
+  },
+  {
+   "name": "LGT_Emergency_Amber_02",
+   "type": "POINT",
+   "unity_pos": [
+    9.0,
+    2.6,
+    -17.7
+   ],
+   "blender_pos": [
+    -9.0,
+    17.7,
+    2.6
+   ],
+   "color": [
+    1.0,
+    0.55,
+    0.18
+   ],
+   "blender_energy_W": 60.0
+  },
+  {
+   "name": "LGT_Emergency_Amber_03",
+   "type": "POINT",
+   "unity_pos": [
+    -9.0,
+    2.6,
+    -17.7
+   ],
+   "blender_pos": [
+    9.0,
+    17.7,
+    2.6
+   ],
+   "color": [
+    1.0,
+    0.55,
+    0.18
+   ],
+   "blender_energy_W": 60.0
+  },
+  {
+   "name": "LGT_Emergency_Amber_04",
+   "type": "POINT",
+   "unity_pos": [
+    -11.2,
+    2.6,
+    10.4
+   ],
+   "blender_pos": [
+    11.2,
+    -10.4,
+    2.6
+   ],
+   "color": [
+    1.0,
+    0.55,
+    0.18
+   ],
+   "blender_energy_W": 60.0
+  },
+  {
+   "name": "LGT_Emergency_Amber_05",
+   "type": "POINT",
+   "unity_pos": [
+    13.5,
+    -2.6,
+    -0.0
+   ],
+   "blender_pos": [
+    -13.5,
+    0.0,
+    -2.6
+   ],
+   "color": [
+    1.0,
+    0.55,
+    0.18
+   ],
+   "blender_energy_W": 45.0
+  },
+  {
+   "name": "LGT_Emergency_Amber_06",
+   "type": "POINT",
+   "unity_pos": [
+    12.0,
+    -2.6,
+    14.0
+   ],
+   "blender_pos": [
+    -12.0,
+    -14.0,
+    -2.6
+   ],
+   "color": [
+    1.0,
+    0.55,
+    0.18
+   ],
+   "blender_energy_W": 45.0
+  },
+  {
+   "name": "LGT_Emergency_Amber_07",
+   "type": "POINT",
+   "unity_pos": [
+    -2.0,
+    -0.8,
+    -19.0
+   ],
+   "blender_pos": [
+    2.0,
+    19.0,
+    -0.8
+   ],
+   "color": [
+    1.0,
+    0.55,
+    0.18
+   ],
+   "blender_energy_W": 120.0
+  },
+  {
+   "name": "LGT_Emergency_Amber_08",
+   "type": "POINT",
+   "unity_pos": [
+    -11.5,
+    -1.0,
+    -14.0
+   ],
+   "blender_pos": [
+    11.5,
+    14.0,
+    -1.0
+   ],
+   "color": [
+    1.0,
+    0.55,
+    0.18
+   ],
+   "blender_energy_W": 45.0
+  },
+  {
+   "name": "LGT_Exit_Red_01",
+   "type": "POINT",
+   "unity_pos": [
+    -0.0,
+    4.4,
+    18.2
+   ],
+   "blender_pos": [
+    0.0,
+    -18.2,
+    4.4
+   ],
+   "color": [
+    1.0,
+    0.1,
+    0.05
+   ],
+   "blender_energy_W": 25.0
+  },
+  {
+   "name": "LGT_Exit_Red_02",
+   "type": "POINT",
+   "unity_pos": [
+    14.6,
+    2.5,
+    -19.6
+   ],
+   "blender_pos": [
+    -14.6,
+    19.6,
+    2.5
+   ],
+   "color": [
+    1.0,
+    0.1,
+    0.05
+   ],
+   "blender_energy_W": 25.0
+  },
+  {
+   "name": "LGT_Exit_Red_03",
+   "type": "POINT",
+   "unity_pos": [
+    -14.6,
+    2.5,
+    -22.1
+   ],
+   "blender_pos": [
+    14.6,
+    22.1,
+    2.5
+   ],
+   "color": [
+    1.0,
+    0.1,
+    0.05
+   ],
+   "blender_energy_W": 25.0
+  }
+ ],
+ "placeholders": [
+  {
+   "name": "POOL_CODE_PLACEHOLDER",
+   "unity_center": [
+    -0.0,
+    -30.0,
+    -0.0
+   ],
+   "blender_center": [
+    0.0,
+    0.0,
+    -30.0
+   ],
+   "size_unity_xyz": [
+    16.0,
+    60.0,
+    16.0
+   ]
+  },
+  {
+   "name": "ELEVATOR_PLACEHOLDER",
+   "unity_center": [
+    -0.0,
+    3.0,
+    -9.5
+   ],
+   "blender_center": [
+    0.0,
+    9.5,
+    3.0
+   ],
+   "size_unity_xyz": [
+    3.0,
+    6.0,
+    3.0
+   ]
+  },
+  {
+   "name": "SHOP_PLACEHOLDER",
+   "unity_center": [
+    -2.5,
+    1.1,
+    -10.0
+   ],
+   "blender_center": [
+    2.5,
+    10.0,
+    1.1
+   ],
+   "size_unity_xyz": [
+    1.6,
+    2.2,
+    0.6
+   ]
+  },
+  {
+   "name": "FOSSIL_FRAME_PLACEHOLDER",
+   "unity_center": [
+    -10.0,
+    1.5,
+    -22.0
+   ],
+   "blender_center": [
+    10.0,
+    22.0,
+    1.5
+   ],
+   "size_unity_xyz": [
+    6.0,
+    3.0,
+    4.0
+   ]
+  }
+ ]
+}
