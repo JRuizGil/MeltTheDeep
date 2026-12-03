@@ -89,6 +89,14 @@ public static class MarchingCubesMesher
     // Finds the point on edge a-b where density equals iso, plus the surface normal there.
     static void InterpolateEdge(IceVolume volume, Vector3Int a, Vector3Int b, float dA, float dB, float iso, out Vector3 vertex, out Vector3 normal)
     {
+        // Neighbour cubes walk a shared edge in opposite directions (edge 0 goes +x, edge 2 goes -x).
+        // Always start from the lower corner so both cubes get the exact same float vertex: no pinholes.
+        if (b.x + b.y + b.z < a.x + a.y + a.z)
+        {
+            (a, b) = (b, a);
+            (dA, dB) = (dB, dA);
+        }
+
         // t = how far from a to b the surface is (0 = at a, 1 = at b).
         // If both densities are almost equal, avoid dividing by ~0 and use the middle.
         float t = Mathf.Abs(dB - dA) < 1e-5f ? 0.5f : (iso - dA) / (dB - dA);
