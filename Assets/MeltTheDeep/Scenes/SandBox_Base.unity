@@ -277,14 +277,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MeltTheDeep.Tools.JetTool
   jetAction: {fileID: 2501941358535089483, guid: 7cfef535e74127140a819217558a7fd9, type: 3}
   playerCamera: {fileID: 1739881734}
-  ice: {fileID: 2114312692}
   iceMask:
     serializedVersion: 2
-    m_Bits: 8
+    m_Bits: 136
   range: 10
-  radius: 1
+  radius: 0.5
   meltRate: 1
-  digOffset: 0.25
+  digOffset: 0.15
   logLitres: 0
 --- !u!1 &426482409
 GameObject:
@@ -689,6 +688,62 @@ Transform:
   m_Children:
   - {fileID: 1739881735}
   m_Father: {fileID: 2098543187}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1239183961
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1239183963}
+  - component: {fileID: 1239183962}
+  m_Layer: 7
+  m_Name: RockVolume
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1239183962
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1239183961}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 049a97b991907d04c8badfeb0affbfc6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::IceVolume
+  size: {x: 10, y: 6, z: 10}
+  voxelSize: 0.2
+  iceHeight: 6
+  fillMode: 2
+  gizmoSliceY: 6
+  iceMaterial: {fileID: 2100000, guid: 1435b27e628ee8941886648896f81e64, type: 2}
+  chunkCells: 2
+  maxRebuildsPerFrame: 27
+  shape: {fileID: 11400000, guid: 64f4b0ed75ca8114ab1c94cb16031c07, type: 2}
+  invert: 1
+  wall: 1
+  meltable: 0
+--- !u!4 &1239183963
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1239183961}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1739881732
 GameObject:
@@ -1115,13 +1170,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IceVolume
   size: {x: 10, y: 6, z: 10}
-  voxelSize: 0.25
+  voxelSize: 0.2
   iceHeight: 6
-  fillMode: 0
+  fillMode: 2
   gizmoSliceY: 6
   iceMaterial: {fileID: 2100000, guid: 1435b27e628ee8941886648896f81e64, type: 2}
-  chunkCells: 8
-  maxRebuildsPerFrame: 2
+  chunkCells: 2
+  maxRebuildsPerFrame: 27
+  shape: {fileID: 11400000, guid: 64f4b0ed75ca8114ab1c94cb16031c07, type: 2}
+  invert: 0
+  wall: 1
+  meltable: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -1130,3 +1189,4 @@ SceneRoots:
   - {fileID: 728435371}
   - {fileID: 2098543187}
   - {fileID: 2114312691}
+  - {fileID: 1239183963}
