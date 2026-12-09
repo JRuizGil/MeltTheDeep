@@ -6,11 +6,15 @@ public class PlayerController : MonoBehaviour
 {
     // Input actions assigned in the Inspector (move = Vector2, look = Vector2)
     [SerializeField] InputActionReference moveAction, lookAction;
+    InputAction jumpAction; // taken from the same action map as moveAction
     // Object holding the camera; it tilts up/down while the body turns left/right
     [SerializeField] Transform cameraPivot;
     [SerializeField] float moveSpeed = 5f, lookSpeed = 0.1f;
     // gravity is negative (pulls down); maxPitch stops the camera from flipping over
     [SerializeField] float gravity = -20f, maxPitch = 85f;
+    [SerializeField] float coyoteTime = 0.15f, jumpBufferTime = 0.15f;
+
+    public float coyoteTimer, jumpBufferTimer, jumphHeight = 2f; 
 
     float pitch, verticalVelocity; // pitch = current up/down camera angle
     CharacterController characterController;
@@ -26,12 +30,17 @@ public class PlayerController : MonoBehaviour
         // Input actions only work after Enable()
         moveAction.action.Enable();
         lookAction.action.Enable();
+        jumpAction = moveAction.action.actionMap.FindAction("Jump", true);
+        jumpAction.Enable();
+        jumpAction.performed += OnJumpPerformed;
     }
     void OnDisable()
     {
         // Turn them off again so nothing reads input while disabled
         moveAction.action.Disable();
         lookAction.action.Disable();
+        jumpAction.performed -= OnJumpPerformed;
+        jumpAction.Disable();
     }
     void Update()
     {
@@ -61,12 +70,36 @@ public class PlayerController : MonoBehaviour
         move.x *= moveSpeed;
         move.z *= moveSpeed;
         characterController.Move(move * Time.deltaTime);
-        // On the ground: reset falling speed so it doesn't pile up
-        if (IsGrounded() && verticalVelocity < 0f)
+        // Handle jumping with coyote time and jump buffering
+        if (IsGrounded())
         {
-            verticalVelocity = -2f; // Small negative value to keep the player glued to the ground
+            coyoteTimer = coyoteTime;
+            if (verticalVelocity < 0f)
+            {
+                verticalVelocity = -2f;
+            }
+        }
+        else
+        {
+            coyoteTimer -= Time.deltaTime;
+        }
+
+        if (jumpBufferTimer > 0f)
+        {
+            jumpBufferTimer -= Time.deltaTime;
+            if (coyoteTimer > 0f)
+            {
+                verticalVelocity = Mathf.Sqrt(-2f * gravity * jumphHeight);
+                jumpBufferTimer = 0f;
+                coyoteTimer = 0f;
+            }
         }
     }
+    // Called by the Input System when the jump button is pressed
+    void OnJumpPerformed(InputAction.CallbackContext context)
+    {
+        jumpBufferTimer = jumpBufferTime;
+    }   
     // True when the CharacterController touched the ground in its last Move
     bool IsGrounded()
     {
