@@ -25,6 +25,16 @@ namespace MeltTheDeep.Tools
         public event System.Action<Vector3, Vector3, float> Melted;
         public float LitresTotal => litresTotal;
 
+        // Aim state, read by the crosshair (updated every frame, even when not firing)
+        public bool IsFiring { get; private set; }
+        public bool AimHit { get; private set; }          // something within range
+        public bool AimMeltable { get; private set; }     // ...and it is ice that can melt
+        public float AimDistance { get; private set; }
+        public float LitresThisFrame { get; private set; }
+        public float Radius => radius;
+        public float Range => range;
+        public Camera PlayerCamera => playerCamera;
+
         float litresTotal;
         float nextLogTime;
         bool hasHit;
@@ -35,6 +45,9 @@ namespace MeltTheDeep.Tools
 
         void Awake()
         {
+            // Crosshair always present, no manual setup in the scene
+            if (!GetComponent<JetCrosshair>()) gameObject.AddComponent<JetCrosshair>();
+
             if (jetAction == null || playerCamera == null)
             {
                 Debug.LogError("JetTool: assign jetAction and playerCamera in the Inspector.", this);
@@ -51,16 +64,15 @@ namespace MeltTheDeep.Tools
         void Update()
         {
             hasHit = false;
-            if (!jetAction.action.IsPressed()) return;
+            LitresThisFrame = 0f;
+            IsFiring = jetAction.action.IsPressed();
 
-            if (!Physics.Raycast(cam.position, cam.forward, out RaycastHit hit, range, iceMask, QueryTriggerInteraction.Ignore))
-                return;
+            // Raycast every frame so the crosshair can react before firing
+            AimHit = Physics.Raycast(cam.position, cam.forward, out RaycastHit hit, range, iceMask, QueryTriggerInteraction.Ignore);
+            AimMeltable = false;
+            if (!AimHit) return;
+            AimDistance = hit.distance;
 
-            hasHit = true;
-            lastCenter = hit.point - hit.normal * digOffset;
-            Debug.DrawLine(cam.position, hit.point, Color.cyan);
-
-            // Melt whatever volume was hit: rock (meltable = false) returns 0, so the jet never melts through it.
             // Hierarchy search only when the hit collider changes
             if (hit.collider != lastCollider)
             {
@@ -68,12 +80,21 @@ namespace MeltTheDeep.Tools
                 lastVolume = lastCollider.GetComponentInParent<IceVolume>();
             }
             IceVolume volume = lastVolume;
+            AimMeltable = volume != null && volume.Meltable;
+            if (!IsFiring) return;
+
+            hasHit = true;
+            lastCenter = hit.point - hit.normal * digOffset;
+            Debug.DrawLine(cam.position, hit.point, Color.cyan);
+
+            // Melt whatever volume was hit: rock (meltable = false) returns 0, so the jet never melts through it.
             if (volume == null) return;
             float removed = volume.Melt(lastCenter, radius, meltRate * Time.deltaTime);
             if (removed <= 0f) return; // rock or already-melted air: no 0-litre events
 
             float litres = volume.DensityToLitres(removed);
             litresTotal += litres;
+            LitresThisFrame = litres;
             Melted?.Invoke(hit.point, hit.normal, litres);
 
             // Once per second: logging every frame allocates garbage

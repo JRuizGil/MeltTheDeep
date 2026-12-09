@@ -60,6 +60,8 @@ public class IceVolume : MonoBehaviour
 
     #endregion
 
+    public bool Meltable => meltable;
+
     // Creates the density array from size and voxelSize and fills it with the chosen shape.
     // Returns false (and builds nothing) if the setup is invalid.
     public bool Initialize()
