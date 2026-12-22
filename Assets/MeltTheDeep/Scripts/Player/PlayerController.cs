@@ -28,6 +28,8 @@ namespace MeltTheDeep.Player
         InputAction jumpAction; // from the same action map as moveAction
         float pitch, verticalVelocity, coyoteTimer, jumpBufferTimer;
 
+        public float JumpHeight { get => jumpHeight; set => jumpHeight = value; } // the upgrades
+
         void Awake() => controller = GetComponent<CharacterController>();
 
         void OnEnable()

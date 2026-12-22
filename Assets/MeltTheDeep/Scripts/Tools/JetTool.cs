@@ -37,6 +37,7 @@ namespace MeltTheDeep.Tools
         public float LitresThisFrame { get; private set; }
         public float LitresTotal { get; private set; }
         public float Radius => radius;
+        public float MeltRate { get => meltRate; set => meltRate = value; } // the upgrades
         public Camera PlayerCamera => playerCamera;
 
         Collider lastCollider; // the volume is searched only when the ray hits another collider

@@ -14,5 +14,14 @@ namespace MeltTheDeep.Economy
             Money += amount;
             Changed?.Invoke();
         }
+
+        // All or nothing: without enough money it takes nothing
+        public bool TrySpend(float amount)
+        {
+            if (amount > Money) return false;
+            Money -= amount;
+            Changed?.Invoke();
+            return true;
+        }
     }
 }

@@ -8,14 +8,16 @@ namespace MeltTheDeep.UI
     public class InteractHint : MonoBehaviour
     {
         [SerializeField] Interactor interactor;
-        [SerializeField] GameObject hint;
+        [SerializeField] RectTransform hint;
         [SerializeField] TMP_Text label;
+
+        const float KeyWidth = 62f; // the key and the margins
 
         IUsable shown;
 
         void Awake()
         {
-            if (interactor && hint && label) { hint.SetActive(false); return; }
+            if (interactor && hint && label) { hint.gameObject.SetActive(false); return; }
             Debug.LogError("InteractHint: assign the interactor, the hint and the label in the Inspector.", this);
             enabled = false;
         }
@@ -24,8 +26,10 @@ namespace MeltTheDeep.UI
         {
             if (interactor.Current == shown) return;
             shown = interactor.Current;
-            hint.SetActive(shown != null);
-            if (shown != null) label.SetText(shown.Hint);
+            hint.gameObject.SetActive(shown != null);
+            if (shown == null) return;
+            label.SetText(shown.Hint);
+            hint.sizeDelta = new Vector2(KeyWidth + label.preferredWidth, hint.sizeDelta.y); // as wide as its text
         }
     }
 }

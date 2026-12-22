@@ -11,10 +11,8 @@ namespace MeltTheDeep.World
         [SerializeField] WaterTank vacuumTank, hotTank;
         [SerializeField] Wallet wallet;
 
-        [Tooltip("Litres sold per second")]
-        [SerializeField, Min(1f)] float sellRate = 300f;
-        [Tooltip("Litres of hot water per second")]
-        [SerializeField, Min(0.1f)] float heatRate = 12f;
+        [Tooltip("Seconds to empty or fill a whole tank, whatever its size: bigger tanks do not mean longer waits")]
+        [SerializeField, Min(0.5f)] float wholeTankTime = 7f;
         [SerializeField, Min(0f)] float pricePerLitre = 0.1f;
         [Tooltip("Farther than this it stops (m)")]
         [SerializeField, Min(1f)] float workRadius = 4f;
@@ -44,8 +42,9 @@ namespace MeltTheDeep.World
                 return;
             }
             // Pays what came out, not what was asked for: in the last frame there is less left
-            wallet.Add(vacuumTank.Remove(sellRate * Time.deltaTime) * pricePerLitre);
-            hotTank.Add(heatRate * Time.deltaTime);
+            float share = Time.deltaTime / wholeTankTime;
+            wallet.Add(vacuumTank.Remove(vacuumTank.Capacity * share) * pricePerLitre);
+            hotTank.Add(hotTank.Capacity * share);
         }
 
         void OnDrawGizmosSelected()

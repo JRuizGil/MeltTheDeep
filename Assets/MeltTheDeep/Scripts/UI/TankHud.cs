@@ -29,6 +29,7 @@ namespace MeltTheDeep.UI
 
         int shownLitres = -1;
         bool shownAlert;
+        float shownCapacity;
         float lastYaw;
 
         void Awake()
@@ -43,7 +44,7 @@ namespace MeltTheDeep.UI
             if (!tank || !gauge) return;
             tank.Changed += OnTankChanged;
             gauge.SetLevel(tank.Fraction, true); // the event only tells changes: the first value is asked for
-            for (int i = 0; i < scale.Length; i++) scale[i].SetText("{0}", tank.Capacity * (i + 1) / (scale.Length + 1));
+            ShowScale();
             lastYaw = view.eulerAngles.y;
             shownLitres = -1;
             ShowAlert(false);
@@ -54,7 +55,17 @@ namespace MeltTheDeep.UI
             if (tank) tank.Changed -= OnTankChanged;
         }
 
-        void OnTankChanged() => gauge.SetLevel(tank.Fraction);
+        void OnTankChanged()
+        {
+            gauge.SetLevel(tank.Fraction);
+            if (tank.Capacity != shownCapacity) ShowScale(); // an upgrade
+        }
+
+        void ShowScale()
+        {
+            shownCapacity = tank.Capacity;
+            for (int i = 0; i < scale.Length; i++) scale[i].SetText("{0}", shownCapacity * (i + 1) / (scale.Length + 1));
+        }
 
         void LateUpdate()
         {

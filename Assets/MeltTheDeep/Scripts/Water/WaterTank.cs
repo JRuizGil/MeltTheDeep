@@ -11,7 +11,11 @@ namespace MeltTheDeep.Water
         [SerializeField] bool startFull;
 
         public float Current { get; private set; }
-        public float Capacity => capacity;
+        public float Capacity
+        {
+            get => capacity;
+            set { capacity = Mathf.Max(value, 1f); Changed?.Invoke(); } // the upgrades
+        }
         public float Room => capacity - Current;
         public float Fraction => Current / capacity;
         public bool IsFull => Current >= capacity;
