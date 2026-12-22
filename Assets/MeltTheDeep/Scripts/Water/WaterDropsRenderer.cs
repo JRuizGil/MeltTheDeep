@@ -39,7 +39,7 @@ namespace MeltTheDeep.Water
 
             new DropMatricesJob
             {
-                drops = water.Drops, matrices = matrices, radius = water.Radius,
+                drops = water.Drops, matrices = matrices, 
                 stretchPerSpeed = stretchPerSpeed, maxStretch = maxStretch,
                 ahead = Time.time - Time.fixedTime
             }.Schedule().Complete();

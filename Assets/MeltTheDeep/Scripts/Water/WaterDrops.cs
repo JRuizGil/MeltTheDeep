@@ -16,7 +16,8 @@ namespace MeltTheDeep.Water
 
         [Header("Drops")]
         [SerializeField, Range(16, 1000)] int maxDrops = 1000;
-        [SerializeField, Min(0.01f)] float radius = 0.04f;
+        [Tooltip("Part of the litres of a drop that is drawn as a ball. Water takes 92% of the room of its ice, and stacked balls leave more than a third of air (0.92 x 0.59). Lower = the hole looks less full")]
+        [SerializeField, Range(0.2f, 1f)] float drawnShare = 0.54f;
         [Tooltip("With a strong jet the drops carry more litres, there are not more of them")]
         [SerializeField, Min(1)] int maxDropsPerStep = 3;
         [SerializeField, Min(0.01f)] float minLitresPerDrop = 0.25f;
@@ -28,12 +29,19 @@ namespace MeltTheDeep.Water
         [SerializeField] float gravity = -9.81f;
         [SerializeField, Min(0f)] float drag = 0.4f;
         [SerializeField, Min(0f)] float contactDrag = 1.5f;
-        [SerializeField, Range(0f, 1f)] float separation = 0.6f;
+        [SerializeField, Range(0f, 1f)] float separation = 0.8f;
+        [Tooltip("Times the drops are pushed apart in one step. More = tall piles are squashed less, but slower")]
+        [SerializeField, Range(1, 12)] int passes = 4;
+        [Tooltip("How much the drop below holds the one on top. 0 = both move the same")]
+        [SerializeField, Range(0f, 1f)] float support = 0.8f;
+        [Tooltip("The centre of a drop never gets closer than this to the ice (m). Smaller = big drops fit through narrower holes")]
+        [SerializeField, Range(0.01f, 0.06f)] float iceGap = 0.04f;
         [SerializeField, Min(0f)] float cohesion = 1.5f;
         [SerializeField, Min(0f)] float viscosity = 2f;
 
         NativeList<Drop> drops;
         NativeParallelMultiHashMap<int3, int> cells;
+        NativeList<int2> pairs;
         NativeArray<IceGrid> grids;
         NativeArray<float> density; // copy of the densities of all the volumes, one after another
         int[] copiedVersion;
@@ -43,12 +51,13 @@ namespace MeltTheDeep.Water
         Suction suction;                 // asked by the vacuum for the next step only
         WaterTank suctionTank;
 
+        const float SpawnGap = 0.16f, SpawnJitter = 0.06f; // metres: out of the ice, and not all in the same point
         float pendingLitres; // melted water that is not a drop yet
         Vector3 spawnPoint, spawnDirection;
 
         public NativeList<Drop> Drops => drops;
         public int MaxDrops => maxDrops;
-        public float Radius => radius;
+        public float TakenLitres { get; private set; } // everything the vacuum ever took
         public Bounds Pool => pool;
 
         // Loose litres. Melted = loose + what went into the tank: water is never lost
@@ -67,6 +76,7 @@ namespace MeltTheDeep.Water
             // Native memory is not cleaned by the garbage collector: OnDestroy has to free it
             drops = new NativeList<Drop>(maxDrops, Allocator.Persistent);
             cells = new NativeParallelMultiHashMap<int3, int>(maxDrops, Allocator.Persistent);
+            pairs = new NativeList<int2>(maxDrops * 16, Allocator.Persistent);
             absorbed = new NativeReference<float>(Allocator.Persistent);
         }
 
@@ -100,6 +110,7 @@ namespace MeltTheDeep.Water
         {
             if (drops.IsCreated) drops.Dispose();
             if (cells.IsCreated) cells.Dispose();
+            if (pairs.IsCreated) pairs.Dispose();
             if (absorbed.IsCreated) absorbed.Dispose();
             if (grids.IsCreated) grids.Dispose();
             if (density.IsCreated) density.Dispose();
@@ -114,7 +125,7 @@ namespace MeltTheDeep.Water
             // Back along the jet, not along the normal: the ray came through there, so it is free.
             // In a narrow hole the normal points at the opposite wall
             spawnDirection = (jetTool.PlayerCamera.transform.position - point).normalized;
-            spawnPoint = point + spawnDirection * (radius * 4f);
+            spawnPoint = point + spawnDirection * SpawnGap;
         }
 
         // The vacuum calls this every FixedUpdate while it sucks. It lasts one step: if it stops asking, the drops fall
@@ -139,15 +150,15 @@ namespace MeltTheDeep.Water
 
             new WaterDropsJob
             {
-                drops = drops, cells = cells, grids = grids, density = density,
+                drops = drops, cells = cells, pairs = pairs, grids = grids, density = density,
                 boundsMin = pool.min, boundsMax = pool.max,
-                dt = Time.fixedDeltaTime, radius = radius, gravity = gravity, drag = drag, contactDrag = contactDrag,
-                separation = separation, cohesion = cohesion, viscosity = viscosity,
+                dt = Time.fixedDeltaTime, share = drawnShare, gravity = gravity, drag = drag, contactDrag = contactDrag,
+                separation = separation, cohesion = cohesion, viscosity = viscosity, passes = passes, support = support, iceGap = iceGap,
                 mergeFrom = Mathf.RoundToInt(maxDrops * mergeAtFill),
                 suction = suction, absorbed = absorbed
             }.Schedule().Complete(); // wait here: nothing else touches the drops meanwhile
 
-            if (absorbed.Value > 0f) suctionTank.Add(absorbed.Value);
+            if (absorbed.Value > 0f) TakenLitres += suctionTank.Add(absorbed.Value);
         }
 
         void Spawn()
@@ -160,9 +171,10 @@ namespace MeltTheDeep.Water
             for (int i = 0; i < count; i++)
                 drops.Add(new Drop
                 {
-                    position = spawnPoint + UnityEngine.Random.insideUnitSphere * (radius * 1.5f),
+                    position = spawnPoint + UnityEngine.Random.insideUnitSphere * SpawnJitter,
                     velocity = (spawnDirection + UnityEngine.Random.insideUnitSphere * 0.5f) * spawnSpeed,
-                    litres = litres
+                    litres = litres,
+                    radius = Drop.RadiusOf(litres, drawnShare)
                 });
             pendingLitres = 0f;
         }

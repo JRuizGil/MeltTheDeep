@@ -364,7 +364,7 @@ public class IceVolume : MonoBehaviour
 
     #endregion
 
-    #region  MeltIce    // Lowers density inside a sphere with a smooth falloff and returns the density actually removed.
+    #region  MeltIce    // Lowers density inside a sphere with a smooth falloff. Returns the ice that disappeared, in voxels.
     // 'amount' is the loss at the center for this frame: the caller already multiplied by deltaTime.
     public float Melt(Vector3 worldCenter, float radius, float amount)
     {
@@ -378,6 +378,7 @@ public class IceVolume : MonoBehaviour
 
         float r2 = radius * radius;
         float removed = 0f;
+        bool changed = false;
 
         for (int z = min.z; z <= max.z; z++)
         {
@@ -397,12 +398,13 @@ public class IceVolume : MonoBehaviour
                     float k = 1f - d2 / r2;
                     float now = Mathf.Max(0f, old - amount * k * k);
                     density[i] = now;
-                    removed += old - now; // count what really left, not what we asked for
+                    removed += SolidPart(old) - SolidPart(now); // weaker ice is still there: it gives no water yet
+                    changed = true;
                 }
             }
         }
 
-        if (removed <= 0f) return 0f;
+        if (!changed) return 0f;
         Version++;
 
         // Ice one voxel thin can't be drawn by marching cubes: it shows as floating flakes full of holes.
@@ -425,7 +427,7 @@ public class IceVolume : MonoBehaviour
                     if (!thin) continue;
 
                     density[i] = 0f;
-                    removed += d; // it melts, so it counts as water too
+                    removed += SolidPart(d); // it melts, so it counts as water too
                 }
             }
         }
@@ -434,6 +436,10 @@ public class IceVolume : MonoBehaviour
         MarkDirtyPoints(min, max);
         return removed;
     }
+
+    // How much of a voxel looks solid, 0..1. The surface is drawn at IsoLevel, so the change happens around it.
+    // Counting the density itself gave almost twice the litres of the hole you could see
+    static float SolidPart(float density) => Mathf.Clamp01((density - IsoLevel) * 2f + 0.5f);
 
     // The only density -> litres conversion: one unit fills one voxel (0.25³ m³ = 15.625 L)
     public float DensityToLitres(float amount)

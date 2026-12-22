@@ -10,6 +10,12 @@ namespace MeltTheDeep.Water
     {
         public float3 position, velocity;
         public float litres;
+        public float radius; // from the litres, see RadiusOf
+        public bool pulled;  // the vacuum has it
+
+        // The size comes from the litres, so the water fills what the ice left. share = part of those litres that is
+        // drawn: round drops leave gaps between them, and the gaps count as water too
+        public static float RadiusOf(float litres, float share) => math.pow(litres * 0.001f * share * 3f / (4f * math.PI), 1f / 3f);
     }
 
     // Where one IceVolume is in the world and where its densities start in the shared array
@@ -37,16 +43,22 @@ namespace MeltTheDeep.Water
     {
         public NativeList<Drop> drops;
         public NativeParallelMultiHashMap<int3, int> cells; // cell of space -> drops inside it
+        public NativeList<int2> pairs; // drops near each other in this step
         [ReadOnly] public NativeArray<IceGrid> grids;
         [ReadOnly] public NativeArray<float> density;
         public float3 boundsMin, boundsMax; // the pool: closed on the sides and below, open above
 
-        public float dt, radius, gravity, drag, contactDrag, separation, cohesion, viscosity;
+        public float dt, share, gravity, drag, contactDrag, separation, cohesion, viscosity;
+        public float support;
+        public int passes;
+        public float iceGap;
+        float maxMerged;
         public int mergeFrom; // drops merge only while there are more than this
 
         public Suction suction;
         public NativeReference<float> absorbed; // out: litres that reached the nozzle in this step
 
+        const float Reach = 1.5f; // how far a drop notices its neighbours, in times the touching distance
         const int Substeps = 2; // two small moves instead of a long one, or fast drops would cross thin ice
 
         public void Execute()
@@ -65,27 +77,58 @@ namespace MeltTheDeep.Water
                 if (drops[i].litres <= 0f) drops.RemoveAtSwapBack(i);
         }
 
-        // Comparing every pair of 1000 drops is half a million tests. Space is split in cells instead,
-        // and each drop only looks at its own cell and the 26 around it.
         void Neighbours()
         {
-            float touch = radius * 2f;     // closer than this they overlap
-            float reach = touch * 1.5f;    // further than this they ignore each other
-            cells.Clear();
-            float total = 0f;
+            FindPairs();
+
+            // Fusion: only near the cap, to make room for new drops
+            int alive = drops.Length;
+            for (int p = 0; p < pairs.Length && alive > mergeFrom; p++)
+            {
+                Drop a = drops[pairs[p].x], b = drops[pairs[p].y];
+                if (a.litres <= 0f || b.litres <= 0f || a.litres + b.litres > maxMerged) continue;
+                if (math.distance(a.position, b.position) > a.radius + b.radius) continue;
+                Merge(ref a, ref b);
+                alive--;
+                drops[pairs[p].x] = a; drops[pairs[p].y] = b;
+            }
+
+            // Every push moves a drop into the next one, so one pass is not enough to hold a tall pile:
+            // the weight would squash it and the water would take less room than it should
+            for (int k = 0; k < passes; k++)
+                for (int p = 0; p < pairs.Length; p++)
+                {
+                    Drop a = drops[pairs[p].x], b = drops[pairs[p].y];
+                    if (a.litres <= 0f || b.litres <= 0f) continue;
+                    if (a.pulled || b.pulled) continue; // they would block each other at the nozzle and fly past it
+                    Push(ref a, ref b, k == 0);
+                    drops[pairs[p].x] = a; drops[pairs[p].y] = b;
+                }
+        }
+
+        // Comparing every pair of 1000 drops is half a million tests. Space is split in cells instead,
+        // and each drop only looks at its own cell and the 26 around it.
+        void FindPairs()
+        {
+            float biggest = 0f, total = 0f;
             for (int i = 0; i < drops.Length; i++)
             {
-                cells.Add(CellOf(drops[i].position, reach), i);
-                total += drops[i].litres;
+                Drop d = drops[i];
+                d.radius = Drop.RadiusOf(d.litres, share);
+                drops[i] = d;
+                biggest = math.max(biggest, d.radius);
+                total += d.litres;
             }
             // Without this limit the first drops of the list would swallow all the water
-            float maxMerged = drops.Length > 0 ? 3f * total / drops.Length : 0f;
+            maxMerged = 3f * total / math.max(1, drops.Length);
 
-            int alive = drops.Length;
+            float size = biggest * 2f * Reach; // the cells must be as big as the reach of the biggest drop
+            cells.Clear();
+            pairs.Clear();
             for (int i = 0; i < drops.Length; i++)
             {
                 Drop a = drops[i];
-                int3 cell = CellOf(a.position, reach);
+                int3 cell = CellOf(a.position, size);
                 for (int x = -1; x <= 1; x++)
                 for (int y = -1; y <= 1; y++)
                 for (int z = -1; z <= 1; z++)
@@ -93,42 +136,46 @@ namespace MeltTheDeep.Water
                     if (!cells.TryGetFirstValue(cell + new int3(x, y, z), out int j, out var next)) continue;
                     do
                     {
-                        if (j <= i || a.litres <= 0f) continue; // each pair only once
-                        Drop b = drops[j];
-                        float distance = math.distance(a.position, b.position);
-                        if (b.litres <= 0f || distance >= reach) continue;
-
-                        if (alive > mergeFrom && distance < touch && a.litres + b.litres < maxMerged) { Merge(ref a, ref b); alive--; }
-                        else Push(ref a, ref b, distance, touch, reach);
-                        drops[j] = b;
+                        float reach = (a.radius + drops[j].radius) * Reach;
+                        if (math.distancesq(a.position, drops[j].position) < reach * reach) pairs.Add(new int2(i, j));
                     }
                     while (cells.TryGetNextValue(out j, ref next));
                 }
-                drops[i] = a;
+                cells.Add(cell, i); // after looking: each pair is found only once
             }
         }
 
-        // Fusion: 'a' keeps all the water of both, at their average speed and place by weight
-        static void Merge(ref Drop a, ref Drop b)
+        // 'a' keeps all the water of both, at their average speed and place by weight
+        void Merge(ref Drop a, ref Drop b)
         {
-            float share = b.litres / (a.litres + b.litres);
-            a.position = math.lerp(a.position, b.position, share);
-            a.velocity = math.lerp(a.velocity, b.velocity, share);
+            float part = b.litres / (a.litres + b.litres);
+            a.position = math.lerp(a.position, b.position, part);
+            a.velocity = math.lerp(a.velocity, b.velocity, part);
             a.litres += b.litres;
+            a.radius = Drop.RadiusOf(a.litres, share);
             b.litres = 0f;
         }
 
-        void Push(ref Drop a, ref Drop b, float distance, float touch, float reach)
+        // firstPass: the pull and the viscosity act once per step, the separation in every pass
+        void Push(ref Drop a, ref Drop b, bool firstPass)
         {
+            float touch = a.radius + b.radius;  // closer than this they overlap
+            float reach = touch * Reach;        // further than this they ignore each other
+            float distance = math.distance(a.position, b.position);
+            if (distance >= reach || (!firstPass && distance >= touch)) return;
+
             float3 direction = distance > 1e-5f ? (b.position - a.position) / distance : new float3(0f, 1f, 0f);
             float3 relative = b.velocity - a.velocity;
             if (distance < touch)
             {
-                // Overlap: move apart, and stop getting closer
-                float3 push = direction * ((touch - distance) * 0.5f * separation);
-                a.position -= push; b.position += push;
-                float closing = math.min(0f, math.dot(relative, direction));
-                a.velocity += direction * (closing * 0.5f); b.velocity -= direction * (closing * 0.5f);
+                // Overlap: move apart, and stop getting closer. In height the one on top moves more, because the one below
+                // has the pile, and in the end the ice, under it. Sideways both move the same: that is what levels the water
+                float up = 0.5f + 0.5f * support * math.sign(direction.y);
+                float3 moveB = new float3(0.5f, up, 0.5f);
+                float3 push = direction * ((touch - distance) * separation);
+                a.position -= push * (1f - moveB); b.position += push * moveB;
+                float3 closing = direction * math.min(0f, math.dot(relative, direction));
+                a.velocity += closing * (1f - moveB); b.velocity -= closing * moveB;
             }
             else
             {
@@ -136,6 +183,7 @@ namespace MeltTheDeep.Water
                 float3 pull = direction * (cohesion * dt * (1f - (distance - touch) / (reach - touch)));
                 a.velocity += pull; b.velocity -= pull;
             }
+            if (!firstPass) return;
             // Viscosity: neighbours end up moving alike
             float3 shared = relative * math.min(0.25f, viscosity * dt * (1f - distance / reach));
             a.velocity += shared; b.velocity -= shared;
@@ -168,7 +216,7 @@ namespace MeltTheDeep.Water
         void Move(ref Drop d, float step)
         {
             d.velocity.y += gravity * step;
-            bool pulled = Suck(ref d, step);
+            d.pulled = Suck(ref d, step);
             if (d.litres <= 0f) return;
             d.velocity /= 1f + drag * step;
             float maxSpeed = 0.11f / step; // less than half a voxel per move
@@ -178,7 +226,8 @@ namespace MeltTheDeep.Water
             float3 before = d.position;
             d.position += d.velocity * step;
 
-            float solid = Sample(d.position, out float3 gradient);
+            float radius = math.min(d.radius, iceGap); // big drops press against the ice: rigid, they would plug every narrow hole
+            float solid = Sample(d.position, radius, out float3 gradient);
             if (solid > IceVolume.IsoLevel)
             {
                 float slope = math.length(gradient);
@@ -189,7 +238,7 @@ namespace MeltTheDeep.Water
                     d.position -= into * math.min((solid - IceVolume.IsoLevel) / slope, radius * 2f);
                     d.velocity -= into * math.max(0f, math.dot(d.velocity, into)); // no bounce: only slides
                     d.velocity /= 1f + contactDrag * step;
-                    if (pulled)
+                    if (d.pulled)
                     {
                         // Ice between the drop and the nozzle: climb along the surface instead of pushing against it
                         float3 way = math.normalizesafe(suction.nozzle - d.position) + new float3(0f, 1f, 0f);
@@ -204,10 +253,10 @@ namespace MeltTheDeep.Water
                     d.velocity = 0f;
                 }
             }
-            StayInPool(ref d);
+            StayInPool(ref d, radius);
         }
 
-        void StayInPool(ref Drop d)
+        void StayInPool(ref Drop d, float radius)
         {
             float3 min = boundsMin + radius, max = boundsMax - radius;
             max.y = float.MaxValue;
@@ -217,20 +266,20 @@ namespace MeltTheDeep.Water
         }
 
         // How solid a point is (0 air, 1 solid): the highest of all the volumes, ice or rock
-        float Sample(float3 point, out float3 gradient)
+        float Sample(float3 point, float radius, out float3 gradient)
         {
             float best = 0f;
             gradient = 0f;
             for (int i = 0; i < grids.Length; i++)
             {
-                float value = SampleGrid(grids[i], point, out float3 g);
+                float value = SampleGrid(grids[i], point, radius, out float3 g);
                 if (value > best) { best = value; gradient = g; }
             }
             return best;
         }
 
         // Blends the 8 densities around the point (trilinear). The gradient comes from the same 8 values
-        float SampleGrid(in IceGrid grid, float3 point, out float3 gradient)
+        float SampleGrid(in IceGrid grid, float3 point, float radius, out float3 gradient)
         {
             gradient = 0f;
             float3 local = (point - grid.origin) / grid.voxel;
@@ -264,7 +313,7 @@ namespace MeltTheDeep.Water
     {
         [ReadOnly] public NativeList<Drop> drops;
         [WriteOnly] public NativeArray<Matrix4x4> matrices;
-        public float radius, stretchPerSpeed, maxStretch, ahead;
+        public float stretchPerSpeed, maxStretch, ahead;
 
         public void Execute()
         {
@@ -276,7 +325,7 @@ namespace MeltTheDeep.Water
                 float side = 1f / math.sqrt(stretch); // longer but thinner: same volume
                 quaternion rotation = speed > 0.01f ? Quaternion.FromToRotation(Vector3.up, d.velocity) : quaternion.identity;
                 // Drops move 50 times per second; drawing them a bit ahead hides the steps at higher frame rates
-                matrices[i] = float4x4.TRS(d.position + d.velocity * ahead, rotation, new float3(side, stretch, side) * radius);
+                matrices[i] = float4x4.TRS(d.position + d.velocity * ahead, rotation, new float3(side, stretch, side) * d.radius);
             }
         }
     }

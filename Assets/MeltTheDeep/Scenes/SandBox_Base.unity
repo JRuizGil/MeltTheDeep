@@ -509,6 +509,7 @@ GameObject:
   - component: {fileID: 432404880}
   - component: {fileID: 432404879}
   - component: {fileID: 432404878}
+  - component: {fileID: 432404881}
   m_Layer: 0
   m_Name: Water
   m_TagString: Untagged
@@ -548,7 +549,7 @@ MonoBehaviour:
   - {fileID: 2114312692}
   - {fileID: 1239183962}
   maxDrops: 1000
-  radius: 0.04
+  drawnShare: 0.54
   maxDropsPerStep: 3
   minLitresPerDrop: 0.25
   mergeAtFill: 0.85
@@ -556,7 +557,10 @@ MonoBehaviour:
   gravity: -9.81
   drag: 0.4
   contactDrag: 1.5
-  separation: 0.6
+  separation: 0.8
+  passes: 4
+  support: 0.8
+  iceGap: 0.04
   cohesion: 1.5
   viscosity: 2
 --- !u!4 &432404880
@@ -574,6 +578,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &432404881
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 432404877}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab3d93c54aa304942a281a4663e0ea5b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MeltTheDeep.Water.WaterMeter
+  jetTool: {fileID: 348648178}
+  water: {fileID: 432404879}
+  logEverySecond: 0
 --- !u!1 &652719415
 GameObject:
   m_ObjectHideFlags: 0
