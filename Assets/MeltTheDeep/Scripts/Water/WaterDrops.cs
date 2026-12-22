@@ -39,6 +39,10 @@ namespace MeltTheDeep.Water
         int[] copiedVersion;
         Bounds pool;
 
+        NativeReference<float> absorbed; // the job writes here the litres the vacuum took
+        Suction suction;                 // asked by the vacuum for the next step only
+        WaterTank suctionTank;
+
         float pendingLitres; // melted water that is not a drop yet
         Vector3 spawnPoint, spawnDirection;
 
@@ -47,7 +51,7 @@ namespace MeltTheDeep.Water
         public float Radius => radius;
         public Bounds Pool => pool;
 
-        // Litres in the pool. Melted litres and this must always match: water is never lost
+        // Loose litres. Melted = loose + what went into the tank: water is never lost
         public float TotalLitres
         {
             get
@@ -63,6 +67,7 @@ namespace MeltTheDeep.Water
             // Native memory is not cleaned by the garbage collector: OnDestroy has to free it
             drops = new NativeList<Drop>(maxDrops, Allocator.Persistent);
             cells = new NativeParallelMultiHashMap<int3, int>(maxDrops, Allocator.Persistent);
+            absorbed = new NativeReference<float>(Allocator.Persistent);
         }
 
         // Start and not Awake: the volumes create their densities in their own Awake
@@ -95,6 +100,7 @@ namespace MeltTheDeep.Water
         {
             if (drops.IsCreated) drops.Dispose();
             if (cells.IsCreated) cells.Dispose();
+            if (absorbed.IsCreated) absorbed.Dispose();
             if (grids.IsCreated) grids.Dispose();
             if (density.IsCreated) density.Dispose();
         }
@@ -111,11 +117,25 @@ namespace MeltTheDeep.Water
             spawnPoint = point + spawnDirection * (radius * 4f);
         }
 
+        // The vacuum calls this every FixedUpdate while it sucks. It lasts one step: if it stops asking, the drops fall
+        public void Suck(Suction request, WaterTank tank)
+        {
+            suction = request;
+            suction.active = true;
+            suctionTank = tank;
+        }
+
         void FixedUpdate()
         {
             Spawn();
-            if (drops.Length == 0) return;
+            if (drops.Length > 0) Step();
+            suction.active = false;
+        }
+
+        void Step()
+        {
             CopyChangedDensity();
+            if (suction.active) suction.room = suctionTank.Room;
 
             new WaterDropsJob
             {
@@ -123,8 +143,11 @@ namespace MeltTheDeep.Water
                 boundsMin = pool.min, boundsMax = pool.max,
                 dt = Time.fixedDeltaTime, radius = radius, gravity = gravity, drag = drag, contactDrag = contactDrag,
                 separation = separation, cohesion = cohesion, viscosity = viscosity,
-                mergeFrom = Mathf.RoundToInt(maxDrops * mergeAtFill)
+                mergeFrom = Mathf.RoundToInt(maxDrops * mergeAtFill),
+                suction = suction, absorbed = absorbed
             }.Schedule().Complete(); // wait here: nothing else touches the drops meanwhile
+
+            if (absorbed.Value > 0f) suctionTank.Add(absorbed.Value);
         }
 
         void Spawn()

@@ -21,7 +21,16 @@ namespace MeltTheDeep.Water
         public int start;
     }
 
-    // One physics step of all the drops: 1) neighbours push, pull and merge  2) each drop moves and hits the ice.
+    // What the vacuum asks for in one step. active = false: nobody is sucking
+    public struct Suction
+    {
+        public bool active;
+        public float3 nozzle, forward;
+        public float range, cosHalfAngle, pullSpeed, steering, absorbDistance;
+        public float room; // litres that still fit in the tank
+    }
+
+    // One physics step of all the drops: 1) neighbours push, pull and merge  2) the vacuum pulls  3) each drop moves and hits the ice.
     // Burst compiles it to fast native code. It can only use plain values and native arrays, never GameObjects.
     [BurstCompile]
     public struct WaterDropsJob : IJob
@@ -35,17 +44,25 @@ namespace MeltTheDeep.Water
         public float dt, radius, gravity, drag, contactDrag, separation, cohesion, viscosity;
         public int mergeFrom; // drops merge only while there are more than this
 
+        public Suction suction;
+        public NativeReference<float> absorbed; // out: litres that reached the nozzle in this step
+
         const int Substeps = 2; // two small moves instead of a long one, or fast drops would cross thin ice
 
         public void Execute()
         {
+            absorbed.Value = 0f;
             Neighbours();
             for (int i = 0; i < drops.Length; i++)
             {
                 Drop d = drops[i];
-                for (int s = 0; s < Substeps; s++) Move(ref d, dt / Substeps);
+                for (int s = 0; s < Substeps && d.litres > 0f; s++) Move(ref d, dt / Substeps);
                 drops[i] = d;
             }
+
+            // Merged and absorbed drops have 0 litres: the last one takes their place
+            for (int i = drops.Length - 1; i >= 0; i--)
+                if (drops[i].litres <= 0f) drops.RemoveAtSwapBack(i);
         }
 
         // Comparing every pair of 1000 drops is half a million tests. Space is split in cells instead,
@@ -89,10 +106,6 @@ namespace MeltTheDeep.Water
                 }
                 drops[i] = a;
             }
-
-            // A merged drop is left with 0 litres: the last one takes its place
-            for (int i = drops.Length - 1; i >= 0; i--)
-                if (drops[i].litres <= 0f) drops.RemoveAtSwapBack(i);
         }
 
         // Fusion: 'a' keeps all the water of both, at their average speed and place by weight
@@ -128,9 +141,35 @@ namespace MeltTheDeep.Water
             a.velocity += shared; b.velocity -= shared;
         }
 
+        // Steers the drop towards the nozzle and takes its water when it arrives. True while it is being pulled
+        bool Suck(ref Drop d, float step)
+        {
+            if (!suction.active) return false;
+            float3 toNozzle = suction.nozzle - d.position;
+            float distance = math.length(toNozzle);
+
+            // Before the cone: a drop that comes from below leaves the cone just before arriving
+            if (distance < suction.absorbDistance)
+            {
+                float taken = math.min(d.litres, suction.room - absorbed.Value); // what does not fit stays in the drop
+                d.litres -= taken;
+                absorbed.Value += taken;
+                return true;
+            }
+            // Dot product = cosine of the angle: inside the cone when it is bigger than the one of the half angle
+            if (distance > suction.range || math.dot(suction.forward, -toNozzle / distance) < suction.cosHalfAngle) return false;
+
+            // Correct the velocity instead of adding a force: a plain pull would throw the drops past the nozzle
+            float3 wanted = toNozzle / distance * suction.pullSpeed * math.lerp(1f, 0.5f, distance / suction.range);
+            d.velocity += (wanted - d.velocity) * math.min(1f, suction.steering * step);
+            return true;
+        }
+
         void Move(ref Drop d, float step)
         {
             d.velocity.y += gravity * step;
+            bool pulled = Suck(ref d, step);
+            if (d.litres <= 0f) return;
             d.velocity /= 1f + drag * step;
             float maxSpeed = 0.11f / step; // less than half a voxel per move
             float speed = math.length(d.velocity);
@@ -150,6 +189,13 @@ namespace MeltTheDeep.Water
                     d.position -= into * math.min((solid - IceVolume.IsoLevel) / slope, radius * 2f);
                     d.velocity -= into * math.max(0f, math.dot(d.velocity, into)); // no bounce: only slides
                     d.velocity /= 1f + contactDrag * step;
+                    if (pulled)
+                    {
+                        // Ice between the drop and the nozzle: climb along the surface instead of pushing against it
+                        float3 way = math.normalizesafe(suction.nozzle - d.position) + new float3(0f, 1f, 0f);
+                        way -= into * math.dot(way, into);
+                        d.velocity = math.normalizesafe(way) * (suction.pullSpeed * 0.5f);
+                    }
                 }
                 else
                 {
