@@ -47,7 +47,7 @@
                     "priority": 0
                 },
                 {
-                    "name": "Empty",
+                    "name": "Use",
                     "type": "Button",
                     "id": "27a90c90-80e1-4c7a-bdf7-d28bdde1f8cf",
                     "expectedControlType": "",
@@ -63,6 +63,16 @@
                     "expectedControlType": "",
                     "processors": "",
                     "interactions": "",
+                    "initialStateCheck": false,
+                    "priority": 0
+                },
+                {
+                    "name": "Return",
+                    "type": "Button",
+                    "id": "5b0d8f0e-3c41-4b7a-9a52-6d1f27c0e8a4",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "Hold(duration=0.8)",
                     "initialStateCheck": false,
                     "priority": 0
                 }
@@ -108,7 +118,7 @@
                     "interactions": "",
                     "processors": "",
                     "groups": "",
-                    "action": "Empty",
+                    "action": "Use",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
@@ -175,6 +185,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "Jump",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "e2a7c9d1-84f6-4d0b-b3e5-917c5a2f60d8",
+                    "path": "<Keyboard>/r",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Return",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

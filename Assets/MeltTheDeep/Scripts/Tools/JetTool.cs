@@ -1,10 +1,11 @@
 using MeltTheDeep.Ice;
+using MeltTheDeep.Water;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace MeltTheDeep.Tools
 {
-    // Hold the Jet action to melt the ice the camera is looking at.
+    // Hold the Jet action to melt the ice the camera is looking at. It spends hot water, also when it hits nothing.
     public class JetTool : MonoBehaviour
     {
         [SerializeField] InputActionReference jetAction;
@@ -18,6 +19,12 @@ namespace MeltTheDeep.Tools
         [SerializeField, Min(0f)] float meltRate = 1.5f;
         [Tooltip("Pushes the sphere into the ice so less of it is wasted on air")]
         [SerializeField, Min(0f)] float digOffset = 0.25f;
+
+        [Header("Hot water")]
+        [Tooltip("Without a tank the jet never runs out")]
+        [SerializeField] WaterTank hotTank;
+        [Tooltip("Litres per second")]
+        [SerializeField, Min(0f)] float hotWaterUse = 4f;
 
         // point, normal, litres melted in this frame. The water listens to it
         public event System.Action<Vector3, Vector3, float> Melted;
@@ -50,7 +57,7 @@ namespace MeltTheDeep.Tools
         void Update()
         {
             LitresThisFrame = 0f;
-            IsFiring = jetAction.action.IsPressed();
+            IsFiring = jetAction.action.IsPressed() && (!hotTank || hotTank.Remove(hotWaterUse * Time.deltaTime) > 0f);
 
             Transform cam = playerCamera.transform;
             AimHit = Physics.Raycast(cam.position, cam.forward, out RaycastHit hit, range, iceMask, QueryTriggerInteraction.Ignore);

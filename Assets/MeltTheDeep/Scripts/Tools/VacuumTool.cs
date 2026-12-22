@@ -4,11 +4,11 @@ using UnityEngine.InputSystem;
 
 namespace MeltTheDeep.Tools
 {
-    // Hold the Vacuum action to pull the drops in front of the nozzle into the tank. The Empty action empties it.
+    // Hold the Vacuum action to pull the drops in front of the nozzle into the tank.
     // It only says where and how it sucks: WaterDropsJob moves the drops.
     public class VacuumTool : MonoBehaviour
     {
-        [SerializeField] InputActionReference vacuumAction, emptyAction;
+        [SerializeField] InputActionReference vacuumAction;
         [Tooltip("Child of the camera: distance and angle are measured from here")]
         [SerializeField] Transform nozzle;
         [SerializeField] WaterDrops water;
@@ -32,30 +32,21 @@ namespace MeltTheDeep.Tools
 
         void Awake()
         {
-            if (vacuumAction && emptyAction && nozzle && water && tank && jetTool) return;
-            Debug.LogError("VacuumTool: assign the two actions, the nozzle, the water, the tank and the jet in the Inspector.", this);
+            if (vacuumAction && nozzle && water && tank && jetTool) return;
+            Debug.LogError("VacuumTool: assign the action, the nozzle, the water, the tank and the jet in the Inspector.", this);
             enabled = false;
         }
 
-        void OnEnable()
-        {
-            if (vacuumAction) vacuumAction.action.Enable();
-            if (emptyAction) emptyAction.action.Enable();
-        }
+        void OnEnable() { if (vacuumAction) vacuumAction.action.Enable(); }
 
         void OnDisable()
         {
             IsSucking = false;
             if (vacuumAction) vacuumAction.action.Disable();
-            if (emptyAction) emptyAction.action.Disable();
         }
 
-        // Buttons are read in Update (once per frame) and used in FixedUpdate, where the drops move
-        void Update()
-        {
-            IsSucking = vacuumAction.action.IsPressed() && !jetTool.IsFiring && !tank.IsFull;
-            if (emptyAction.action.WasPressedThisFrame()) tank.Empty();
-        }
+        // The button is read in Update (once per frame) and used in FixedUpdate, where the drops move
+        void Update() => IsSucking = vacuumAction.action.IsPressed() && !jetTool.IsFiring && !tank.IsFull;
 
         void FixedUpdate()
         {

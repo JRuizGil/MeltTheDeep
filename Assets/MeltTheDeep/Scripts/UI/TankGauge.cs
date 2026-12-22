@@ -8,6 +8,9 @@ namespace MeltTheDeep.UI
     [RequireComponent(typeof(CanvasRenderer))]
     public class TankGauge : MaskableGraphic
     {
+        [Tooltip("Off: warns when full (vacuum). On: warns when empty (hot water)")]
+        [SerializeField] bool alertWhenEmpty;
+
         [Header("Marks")]
         [SerializeField, Min(1)] int divisions = 20;
         [Tooltip("One long mark every this many")]
@@ -40,7 +43,7 @@ namespace MeltTheDeep.UI
         bool still;
 
         public float Level => level;
-        public bool IsFull => target >= 1f && level > 0.995f;
+        public bool IsAlert => alertWhenEmpty ? target <= 0f && level < 0.005f : target >= 1f && level > 0.995f;
         public float SurfaceY => rectTransform.rect.height * level;
 
         public void SetLevel(float fraction, bool instantly = false)
@@ -74,7 +77,7 @@ namespace MeltTheDeep.UI
         {
             vh.Clear();
             float w = rectTransform.rect.width, h = rectTransform.rect.height;
-            Color edge = IsFull ? alert : marks;
+            Color edge = IsAlert ? alert : marks;
 
             Box(vh, 0f, 0f, w, h, glass);
             if (flow > 0f) DrawInlet(vh, h);
