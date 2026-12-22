@@ -1686,7 +1686,7 @@ MonoBehaviour:
   fillMode: 2
   gizmoSliceY: 6
   iceMaterial: {fileID: 2100000, guid: 1435b27e628ee8941886648896f81e64, type: 2}
-  chunkCells: 2
+  chunkCells: 8
   maxRebuildsPerFrame: 27
   shape: {fileID: 11400000, guid: 64f4b0ed75ca8114ab1c94cb16031c07, type: 2}
   invert: 1
@@ -2612,7 +2612,7 @@ MonoBehaviour:
   fillMode: 2
   gizmoSliceY: 6
   iceMaterial: {fileID: 2100000, guid: 1435b27e628ee8941886648896f81e64, type: 2}
-  chunkCells: 2
+  chunkCells: 8
   maxRebuildsPerFrame: 27
   shape: {fileID: 11400000, guid: 64f4b0ed75ca8114ab1c94cb16031c07, type: 2}
   invert: 0

@@ -47,6 +47,7 @@ namespace MeltTheDeep.Tools
             jet = GetComponent<JetTool>();
             radius = idleRadius;
             color = idleColor;
+            useGUILayout = false; // OnGUI only draws: without layout it does not allocate memory every frame
 
             // Built-in unlit vertex-color shader, works in any render pipeline for GL drawing
             lineMat = new Material(Shader.Find("Hidden/Internal-Colored")) { hideFlags = HideFlags.HideAndDontSave };
@@ -128,45 +129,27 @@ namespace MeltTheDeep.Tools
             lineMat.SetPass(0);
             GL.PushMatrix();
             GL.LoadPixelMatrix(); // coordinates in screen pixels, origin bottom-left
-            DrawRing(center, r, t, color);
-            if (dotRadius > 0f) DrawDisc(center, dotRadius, color);
+            DrawRing(center, r - t * 0.5f, r + t * 0.5f, color);
+            DrawRing(center, 0f, dotRadius, color);
             GL.PopMatrix();
         }
 
-        // Ring = one quad per segment between the inner and outer circle,
-        // so the line width stays constant in pixels at any radius
-        static void DrawRing(Vector2 c, float radius, float thick, Color col)
+        // One quad per segment between two circles: the line is equally thick at any radius. inner = 0 is a disc
+        static void DrawRing(Vector2 center, float inner, float outer, Color color)
         {
-            float inner = Mathf.Max(0f, radius - thick * 0.5f);
-            float outer = radius + thick * 0.5f;
+            inner = Mathf.Max(0f, inner);
             GL.Begin(GL.QUADS);
-            GL.Color(col);
-            for (int i = 0; i < Segments; i++)
+            GL.Color(color);
+            Vector2 from = Vector2.right;
+            for (int i = 1; i <= Segments; i++)
             {
-                float a0 = i * Mathf.PI * 2f / Segments;
-                float a1 = (i + 1) * Mathf.PI * 2f / Segments;
-                Vector2 d0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0));
-                Vector2 d1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
-                GL.Vertex(c + d0 * inner);
-                GL.Vertex(c + d0 * outer);
-                GL.Vertex(c + d1 * outer);
-                GL.Vertex(c + d1 * inner);
-            }
-            GL.End();
-        }
-
-        // Center dot: triangle fan around the center
-        static void DrawDisc(Vector2 c, float radius, Color col)
-        {
-            GL.Begin(GL.TRIANGLES);
-            GL.Color(col);
-            for (int i = 0; i < 16; i++)
-            {
-                float a0 = i * Mathf.PI * 2f / 16;
-                float a1 = (i + 1) * Mathf.PI * 2f / 16;
-                GL.Vertex(c);
-                GL.Vertex(c + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * radius);
-                GL.Vertex(c + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * radius);
+                float angle = i * Mathf.PI * 2f / Segments;
+                var to = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                GL.Vertex(center + from * inner);
+                GL.Vertex(center + from * outer);
+                GL.Vertex(center + to * outer);
+                GL.Vertex(center + to * inner);
+                from = to;
             }
             GL.End();
         }

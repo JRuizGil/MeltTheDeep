@@ -1,451 +1,270 @@
-using UnityEngine;
 using System.Collections.Generic;
+using MeltTheDeep.Data;
 using Unity.Collections;
+using UnityEngine;
 
-// Holds a 3D grid of "ice density" values (0 = empty, 1 = solid) and shows it as a mesh
-// built with Marching Cubes. Attach to an empty GameObject.
-public class IceVolume : MonoBehaviour
+namespace MeltTheDeep.Ice
 {
-    #region Volume settings
-    [Header("Ice volume settings")]
-    [SerializeField] private Vector3 size = new Vector3(10f, 6f, 10f); // total volume size in world units
-    // Density threshold: values above it are ice, below it are air
-    public const float IsoLevel = 0.5f;
-
-    [Tooltip("Size of each voxel (grid cell) in world units")]
-    [SerializeField] private float voxelSize = 0.25f;
-    [SerializeField, Range(0f, 6f)] float iceHeight = 4.5f; // ice top height used by the Pool and Shaped fills
-    [SerializeField] FillMode fillMode = FillMode.Pool;
-    private float[] density; // all density values in one flat array (see Index)
-
-    public Vector3Int PointCount { get; private set; } // number of grid points per axis
-    public Vector3Int CellCount { get; private set; }  // number of cubes per axis (points - 1)
-
-    [SerializeField] private int gizmoSliceY = 0; // which horizontal layer to draw as debug gizmos
-
-    [SerializeField] private Material iceMaterial;
-    // Reusable lists that hold the mesh data before sending it to the Mesh
-    private List<Vector3> vertices = new List<Vector3>();
-    private List<Vector3> normals = new List<Vector3>();
-    private List<int> triangles = new List<int>();
-
-    [Header("Chunks")]
-    // Cubes per chunk side. Small chunks = cheap rebuilds: the jet rebuilds every frame while melting
-    [SerializeField] int chunkCells = 8;
-    // Max chunks rebuilt in one frame. It must cover every chunk one melt touches (up to 3 per axis
-    // with 2 m chunks = 27): rebuilt in different frames, their shared borders don't match and crack.
-    [SerializeField] int maxRebuildsPerFrame = 27;
-
-    IceChunk[] chunks; // all chunks in one flat array
-    Vector3Int chunkCount; // chunks per axis (3, 2, 3)
-    readonly Queue<IceChunk> dirtyQueue = new Queue<IceChunk>();
-
-    public enum FillMode { Pool, Sphere, Shaped }
-
-    [Header("Shaped mode")]
-    [SerializeField] PoolModuleShape shape;
-    [SerializeField] bool invert;          // true = rock: the shell around the shape
-    [SerializeField, Min(0.25f)] float wall = 1f; // rock thickness
-    [SerializeField] bool meltable = true; // rock = false
-
-    #endregion
-
-    public bool Meltable => meltable;
-    public float VoxelSize => voxelSize;
-    public bool HasData => density != null;
-    // Grows every time the ice changes, so the water knows when its copy is old
-    public int Version { get; private set; }
-
-    // Copies all the densities to 'target' from position 'start' (the water job reads them on another thread)
-    public void CopyDensityTo(NativeArray<float> target, int start) =>
-        NativeArray<float>.Copy(density, 0, target, start, density.Length);
-
-    // Creates the density array from size and voxelSize and fills it with the chosen shape.
-    // Returns false (and builds nothing) if the setup is invalid.
-    public bool Initialize()
+    // A block of ice or rock: a 3D grid of densities (0 = air, 1 = solid). The surface is drawn where they cross
+    // IsoLevel, split in chunks. Nobody else touches the array: melting and reading go through these methods.
+    public class IceVolume : MonoBehaviour
     {
-        if (fillMode == FillMode.Shaped && shape == null)
+        public const float IsoLevel = 0.5f;
+
+        [Header("Grid")]
+        [Tooltip("Metres")]
+        [SerializeField] Vector3 size = new Vector3(10f, 6f, 10f);
+        [Tooltip("Metres between two points of the grid. Smaller = more detail, much slower")]
+        [SerializeField, Min(0.05f)] float voxelSize = 0.25f;
+
+        [Header("Shape")]
+        [SerializeField] PoolModuleShape shape;
+        [SerializeField, Min(0f)] float iceHeight = 4.5f;
+        [Tooltip("Rock: only a shell around the shape")]
+        [SerializeField] bool invert;
+        [Tooltip("Thickness of the rock (m)")]
+        [SerializeField, Min(0.25f)] float wall = 1f;
+        [SerializeField] bool meltable = true;
+
+        [Header("Chunks")]
+        [SerializeField] Material iceMaterial;
+        [Tooltip("Cubes per side. Bigger = fewer objects, but each rebuild costs more")]
+        [SerializeField, Min(1)] int chunkCells = 8;
+        [Tooltip("It must cover all the chunks one melt touches (3 x 3 x 3). Neighbours rebuilt in different frames show cracks")]
+        [SerializeField, Min(1)] int maxRebuildsPerFrame = 27;
+
+        [Header("Debug")]
+        [Tooltip("Layer of points drawn when the object is selected")]
+        [SerializeField] int gizmoSliceY;
+
+        float[] density; // the 3D grid in one flat array, see Index
+        readonly int[] cornerSteps = new int[8]; // from the first corner of any cube to each of the 8, in the array
+        IceChunk[] chunks;
+        Vector3Int chunkCount;
+        readonly Queue<IceChunk> dirtyChunks = new Queue<IceChunk>();
+        readonly List<Vector3> vertices = new List<Vector3>(), normals = new List<Vector3>();
+        readonly List<int> triangles = new List<int>();
+
+        public Vector3Int CellCount { get; private set; }  // cubes per axis
+        public Vector3Int PointCount { get; private set; } // one more than cubes, like fence posts
+        public float VoxelSize => voxelSize;
+        public bool Meltable => meltable;
+        public bool HasData => density != null;
+        public int Version { get; private set; } // grows when the ice changes, so the water knows its copy is old
+
+        void Awake()
         {
-            Debug.LogError($"[{name}] Shaped fill needs a PoolModuleShape asset.", this);
-            return false;
-        }
-        // Cubes per axis = size / voxelSize (e.g. 10/0.25 = 40, 6/0.25 = 24, 40)
-        CellCount = new Vector3Int(
-            Mathf.RoundToInt(size.x / voxelSize),
-            Mathf.RoundToInt(size.y / voxelSize),
-            Mathf.RoundToInt(size.z / voxelSize)
-        );
-        // Always one more point than cubes per axis (41, 25, 41), like fence posts and gaps
-        PointCount = CellCount + Vector3Int.one;
-        // One flat array holding every point of the grid
-        density = new float[PointCount.x * PointCount.y * PointCount.z];
-        for (int z = 0; z < PointCount.z; z++)
-        {
-            for (int y = 0; y < PointCount.y; y++)
+            if (shape == null)
             {
-                for (int x = 0; x < PointCount.x; x++)
-                {
-                    // Border = any coordinate is 0 or at its max. Border stays empty (0)
-                    // so the mesh is always closed instead of having open holes.
-                    bool isBorder = x == 0 || y == 0 || z == 0 || x == PointCount.x - 1 || y == PointCount.y - 1 || z == PointCount.z - 1;
-                    density[Index(x, y, z)] = isBorder ? 0f : FillValue(x, y, z);
-                }
+                Debug.LogError($"[{name}] IceVolume needs a PoolModuleShape asset.", this);
+                enabled = false;
+                return;
             }
+            Fill();
+            CreateChunks();
         }
-        Version++;
-        return true;
-    }
 
-    // Right-click the component in the Inspector > "Generate Ice" to fill the grid without Play
-    [ContextMenu("Generate Ice")]
-    void GenerateIce() => Initialize();
-    // Signed distance (metres, > 0 = solid) to density, with a smooth 1-voxel edge for marching cubes
-    float ToDensity(float d) => Mathf.Clamp01(0.5f + d / voxelSize);
-
-    // Returns the starting density (0..1) of the point (x, y, z) for the chosen fill shape
-    float FillValue(int x, int y, int z)
-    {
-        Vector3 p = GetLocalPosition(x, y, z);
-        switch (fillMode)
+        // After every Update, so all the changes of the frame are already in the queue
+        void LateUpdate()
         {
-            case FillMode.Pool:
-                return ToDensity(iceHeight - p.y);
-
-            case FillMode.Sphere:
-                // Radius = half the smallest side minus 2 voxels, so it never touches the border
-                float radius = Mathf.Min(size.x, size.y, size.z) * 0.5f - 2f * voxelSize;
-                return ToDensity(radius - Vector3.Distance(p, size * 0.5f));
-
-            case FillMode.Shaped:
-                Vector3 c = new Vector3(size.x, 0f, size.z) * 0.5f;
-                if (!invert) return ToDensity(shape.Distance(p, c, iceHeight, voxelSize));
-                // Rock: shape without lid (else it fills the air above), pushed out half a voxel
-                // (no z-fighting with the ice), kept only as a 'wall'-thick shell
-                float d = shape.Distance(p, c, float.PositiveInfinity, voxelSize) + voxelSize * 0.5f;
-                return ToDensity(Mathf.Min(-d, d + wall));
-
-            default:
-                return 1f;
+            for (int i = 0; i < maxRebuildsPerFrame && dirtyChunks.Count > 0; i++) Rebuild(dirtyChunks.Dequeue());
         }
-    }
 
-    void Awake()
-    {
-        // Build the data, create the mesh object, and draw the first mesh
-        if (!Initialize())
+        #region Grid
+        int Index(int x, int y, int z) => x + PointCount.x * (y + PointCount.y * z);
+
+        // Outside the grid there is air
+        public float GetDensity(Vector3Int p) =>
+            p.x >= 0 && p.x < PointCount.x && p.y >= 0 && p.y < PointCount.y && p.z >= 0 && p.z < PointCount.z
+                ? density[Index(p.x, p.y, p.z)] : 0f;
+
+        // The 8 corners of a cube, straight from the array: marching cubes asks for this thousands of times per frame
+        public void GetCorners(Vector3Int cube, float[] corners)
         {
-            enabled = false; // one clear error instead of a NullReference on every GetDensity / Melt
-            return;
+            int first = Index(cube.x, cube.y, cube.z);
+            for (int i = 0; i < 8; i++) corners[i] = density[first + cornerSteps[i]];
         }
-        CreateChunks();// divides the cube in 18 chunks
-        RebuildAllImmediate();// build them all intantly in initialization
-    }
-    #region Ice generation Methods
-    // Converts 3D grid coordinates into the position inside the flat density array
-    public int Index(int x, int y, int z)
-    {
-        return x + PointCount.x * (y + PointCount.y * z);
-    }
-    // True if the coordinates are inside the grid (prevents reading outside the array)
-    public bool InBounds(int x, int y, int z)
-    {
-        return x >= 0 && x < PointCount.x && y >= 0 && y < PointCount.y && z >= 0 && z < PointCount.z;
-    }
-    // Converts grid coordinates into a position in local space (in world units)
-    public Vector3 GetLocalPosition(int x, int y, int z)
-    {
-        return new Vector3(x, y, z) * voxelSize;
-    }
-    // Same as above but taking a Vector3Int
-    public Vector3 GetLocalPosition(Vector3Int point)
-    {
-        return new Vector3(point.x, point.y, point.z) * voxelSize;
-    }
-    // Returns the grid point nearest to a local position (the opposite of GetLocalPosition)
-    public Vector3Int GetClosestPoint(Vector3 localPosition)
-    {
-        return new Vector3Int(
-            Mathf.RoundToInt(localPosition.x / voxelSize),
-            Mathf.RoundToInt(localPosition.y / voxelSize),
-            Mathf.RoundToInt(localPosition.z / voxelSize)
-        );
-    }
 
-    // Overload: lets you read the density with a Vector3Int instead of 3 separate ints
-    public float GetDensity(Vector3Int point)
-    {
-        return GetDensity(point.x, point.y, point.z);
-    }
+        public Vector3 GetLocalPosition(Vector3Int point) => (Vector3)point * voxelSize;
 
-    // Reads the density at a point; anything outside the grid counts as empty (0)
-    public float GetDensity(int x, int y, int z)
-    {
-        if (InBounds(x, y, z))
+        // The water reads the densities from another thread, so it needs its own copy
+        public void CopyDensityTo(NativeArray<float> target, int start) =>
+            NativeArray<float>.Copy(density, 0, target, start, density.Length);
+
+        // Right click on the component to see the shape without Play
+        [ContextMenu("Generate Ice")]
+        void Fill()
         {
-            return density[Index(x, y, z)];
-        }
-        return 0f;
-    }
-    // Writes a density value (kept between 0 and 1); ignored if the point is outside the grid
-    public void SetDensity(int x, int y, int z, float value)
-    {
-        value = Mathf.Clamp01(value);
-        if (InBounds(x, y, z))
-        {
-            density[Index(x, y, z)] = value;
+            CellCount = Vector3Int.RoundToInt(size / voxelSize);
+            PointCount = CellCount + Vector3Int.one;
+            density = new float[PointCount.x * PointCount.y * PointCount.z];
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3Int corner = MarchingCubesTables.CornerOffsets[i];
+                cornerSteps[i] = Index(corner.x, corner.y, corner.z);
+            }
+
+            // The outer layer stays at 0 (air), so the mesh is always closed
+            for (int z = 1; z < CellCount.z; z++)
+            for (int y = 1; y < CellCount.y; y++)
+            for (int x = 1; x < CellCount.x; x++)
+                density[Index(x, y, z)] = StartDensity(GetLocalPosition(new Vector3Int(x, y, z)));
             Version++;
         }
-    }
-    #endregion
-    // Debug only: when the object is selected in the editor, draws the volume box and one density layer
-    void OnDrawGizmosSelected()
-    {
-        // Cyan wireframe box showing the volume limits
-        Gizmos.color = Color.cyan;
-        Gizmos.DrawWireCube(transform.TransformPoint(size * 0.5f), size);
-        GizmoSliceY(gizmoSliceY);
 
-        if(chunks == null) return;
-        Gizmos.matrix = transform.localToWorldMatrix;
-        for (int z = 0; z < chunkCount.z; z++)
+        float StartDensity(Vector3 point)
         {
+            Vector3 center = new Vector3(size.x, 0f, size.z) * 0.5f;
+            float distance;
+            if (invert)
+            {
+                // Without lid, or the rock would fill the air above the ice. Half a voxel away from the ice, or both flicker
+                distance = shape.Distance(point, center, float.PositiveInfinity, voxelSize) + voxelSize * 0.5f;
+                distance = Mathf.Min(-distance, distance + wall);
+            }
+            else distance = shape.Distance(point, center, iceHeight, voxelSize);
+
+            return Mathf.Clamp01(IsoLevel + distance / voxelSize); // soft edge, one voxel wide
+        }
+        #endregion
+
+        #region Chunks
+        int ChunkIndex(int x, int y, int z) => x + chunkCount.x * (y + chunkCount.y * z);
+
+        public void GetChunkCubeRange(Vector3Int coord, out Vector3Int min, out Vector3Int max)
+        {
+            min = coord * chunkCells;
+            max = Vector3Int.Min(min + Vector3Int.one * chunkCells, CellCount);
+        }
+
+        void CreateChunks()
+        {
+            chunkCount = Vector3Int.CeilToInt((Vector3)CellCount / chunkCells); // up: the last ones can be smaller
+            chunks = new IceChunk[chunkCount.x * chunkCount.y * chunkCount.z];
+            for (int z = 0; z < chunkCount.z; z++)
             for (int y = 0; y < chunkCount.y; y++)
+            for (int x = 0; x < chunkCount.x; x++)
             {
-                for (int x = 0; x < chunkCount.x; x++)
-                {
-                    GetChunkCubeRange(new Vector3Int(x,y,z), out Vector3Int min, out Vector3Int max);
-                    Vector3 boxCenter = (Vector3)(min + max) * 0.5f * voxelSize;
-                    Vector3 boxSize = (Vector3)(max - min) * voxelSize;
-                    Gizmos.color = chunks[ChunkIndex(x,y,z)].IsQueued ? Color.red : Color.green;
-                    Gizmos.DrawWireCube(boxCenter, boxSize);
-                }
+                var chunk = new GameObject().AddComponent<IceChunk>();
+                chunk.transform.SetParent(transform, false); // all at (0,0,0): the vertices are in the space of the volume
+                chunk.Initialize(this, new Vector3Int(x, y, z), iceMaterial);
+                chunks[ChunkIndex(x, y, z)] = chunk;
+                Rebuild(chunk);
             }
         }
-        Gizmos.matrix = Matrix4x4.identity;
 
-    }
-    // Draws a small cube for every point at height y: blue = empty, red = solid
-    void GizmoSliceY(int y)
-    {
-        for (int x = 0; x < PointCount.x; x++)
-        {
-            for (int z = 0; z < PointCount.z; z++)
-            {
-                float densityValue = GetDensity(x, y, z);
-                Color color = Color.Lerp(Color.blue, Color.red, Mathf.Clamp01(densityValue));
-                Gizmos.color = color;
-                Vector3 pointPosition = transform.TransformPoint(new Vector3(x * voxelSize, y * voxelSize, z * voxelSize));
-                Gizmos.DrawCube(pointPosition, Vector3.one * voxelSize * 0.5f);
-            }
-        }
-    }
-    #region GenerateChunks
-    int ChunkIndex(int x, int y, int z)
-    {
-        return x + chunkCount.x * (y + chunkCount.y * z);
-    }
-
-    public void GetChunkCubeRange(Vector3Int coord, out Vector3Int cubeMin, out Vector3Int cubeMaxExclusive)
-    {
-        cubeMin = coord * chunkCells;
-        cubeMaxExclusive = Vector3Int.Min(cubeMin + Vector3Int.one * chunkCells, CellCount);
-    }
-
-    //create all chunks objects as chilren of this volume
-    void CreateChunks()
-    {
-        // round up: 40/16 = 2.5 , three chunks( with plain int division the last one is lost)
-        chunkCount = new Vector3Int(
-            Mathf.CeilToInt(CellCount.x / (float)chunkCells),
-            Mathf.CeilToInt(CellCount.y / (float)chunkCells),
-            Mathf.CeilToInt(CellCount.z / (float)chunkCells)
-        );
-        chunks = new IceChunk[chunkCount.x * chunkCount.y * chunkCount.z];
-        //for chunkcount de z y x, todos los chunks van en (0,0,0) por que sus vertices ya vienen en su espacio de IceVolume.
-        for (int z = 0; z < chunkCount.z; z++)
-        {
-            for (int y = 0; y < chunkCount.y; y++)
-            {
-                for (int x = 0; x < chunkCount.x; x++)
-                {
-                    GameObject go = new GameObject();
-                    //false = keep local position at (0,0,0) : vertices are already in volume space
-                    go.transform.SetParent(transform,false);
-                    IceChunk chunk = go.AddComponent<IceChunk>();
-                    chunk.Initialize(this,new Vector3Int(x, y, z),iceMaterial);
-                    chunks[ChunkIndex(x,y,z)] = chunk;
-                }
-            }
-        }
-    }
-    //call once after changing densities in a box of points (min..max, inclusive) 
-    public void MarkDirtyPoints(Vector3Int minPoint, Vector3Int maxPoint)
-    {
-        //A point p is read by cubes p-1 and p, so the cube range is [min-1, max], clamped to the grid
-        Vector3Int cubeMin = Vector3Int.Max(minPoint - Vector3Int.one, Vector3Int.zero);
-        Vector3Int cubeMax = Vector3Int.Min(maxPoint,CellCount- Vector3Int.one);
-
-        //Box completely outside the box, nothing to do
-        if(cubeMin.x > cubeMax.x || cubeMin.y > cubeMax.y || cubeMin.z > cubeMax.z) return;
-
-        //integer division: witch chunks contain those cubes
-        Vector3Int chunkMin = new Vector3Int(cubeMin.x / chunkCells, cubeMin.y / chunkCells, cubeMin.z / chunkCells);
-        Vector3Int chunkMax = new Vector3Int(cubeMax.x / chunkCells, cubeMax.y / chunkCells, cubeMax.z / chunkCells);
-
-        for (int z = chunkMin.z ; z <= chunkMax.z; z++)
-        {
-            for (int y = chunkMin.y ; y <= chunkMax.y; y++)
-            {
-                for (int x = chunkMin.x ; x <= chunkMax.x; x++)
-                {
-                    IceChunk chunk = chunks[ChunkIndex(x,y,z)];
-                    //only add it if it isnt already waiting(no duplicates)
-
-                    if (!chunk.IsQueued)
-                    {
-                        chunk.IsQueued = true;
-                        dirtyQueue.Enqueue(chunk);
-                    }
-                }
-            }
-        }
-    }
-    // rebuilds all chunks inmediatelly, only used in initializing
-    public void RebuildAllImmediate()
-    {
-        dirtyQueue.Clear();
-        foreach (IceChunk chunk in chunks)
+        void Rebuild(IceChunk chunk)
         {
             chunk.IsQueued = false;
             chunk.Rebuild(vertices, normals, triangles);
         }
-    }
 
-    //after all updates, update a little chunks per frame
-
-    void LateUpdate()
-    {
-        int done = 0;
-        while (dirtyQueue.Count> 0 && done < maxRebuildsPerFrame)
+        // Queues the chunks that read any point of the box (both ends included)
+        void MarkDirtyPoints(Vector3Int minPoint, Vector3Int maxPoint)
         {
-            IceChunk chunk = dirtyQueue.Dequeue();
-            chunk.IsQueued = false;
-            chunk.Rebuild(vertices, normals,triangles);
-            done++;
-        }
-    }
-    
-    [ContextMenu("Test : dig at chunk corner")]
-    void TestDig()
-    {
-        if(!Application.isPlaying){Debug.LogWarning("Run in play mode"); return;}
-
-        int r = 2;
-        // Point 16 on x and z = border between chunks; y 18= near the surface
-        Vector3Int center = new Vector3Int(chunkCells,18, chunkCells);
-
-        for(int dz = -r; dz <= r ; dz++)
-        {
-            for(int dy = -r; dy <= r; dy++)
-            {
-                for(int dx = -r; dx <= r; dx++)
-                {
-                    if(dx * dx + dy * dy + dz * dz <= r * r)
-                    {
-                        SetDensity(center.x + dx, center.y + dy, center.z + dz, 0f);
-                    }
-                }
-            }
-        }
-        MarkDirtyPoints(center - Vector3Int.one * r, center + Vector3Int.one * r);
-        Debug.Log($"Chuns queued for rebuild{dirtyQueue.Count}");
-    }
-
-    #endregion
-
-    #region  MeltIce    // Lowers density inside a sphere with a smooth falloff. Returns the ice that disappeared, in voxels.
-    // 'amount' is the loss at the center for this frame: the caller already multiplied by deltaTime.
-    public float Melt(Vector3 worldCenter, float radius, float amount)
-    {
-        if (!meltable || amount <= 0f || radius < 0.01f) return 0f;
-
-        Vector3 center = transform.InverseTransformPoint(worldCenter);
-
-        // Bounding box in point space: metres / voxelSize, Floor for the min and Ceil for the max
-        Vector3Int min = Vector3Int.Max(Vector3Int.FloorToInt((center - Vector3.one * radius) / voxelSize), Vector3Int.zero);
-        Vector3Int max = Vector3Int.Min(Vector3Int.CeilToInt((center + Vector3.one * radius) / voxelSize), PointCount - Vector3Int.one);
-
-        float r2 = radius * radius;
-        float removed = 0f;
-        bool changed = false;
-
-        for (int z = min.z; z <= max.z; z++)
-        {
+            // Point p is read by the cubes p-1 and p
+            Vector3Int min = Vector3Int.Max(minPoint - Vector3Int.one, Vector3Int.zero) / chunkCells;
+            Vector3Int max = Vector3Int.Min(maxPoint, CellCount - Vector3Int.one) / chunkCells;
+            for (int z = min.z; z <= max.z; z++)
             for (int y = min.y; y <= max.y; y++)
+            for (int x = min.x; x <= max.x; x++)
             {
-                for (int x = min.x; x <= max.x; x++)
-                {
-                    // Distance in metres, squared: no sqrt needed
-                    float d2 = (GetLocalPosition(x, y, z) - center).sqrMagnitude;
-                    if (d2 > r2) continue;
-
-                    int i = Index(x, y, z);
-                    float old = density[i];
-                    if (old <= 0f) continue; // air (and the closed border) stays untouched
-
-                    // (1 - t²)² with t = d / r: 1 at the center, 0 at the edge, smooth slope
-                    float k = 1f - d2 / r2;
-                    float now = Mathf.Max(0f, old - amount * k * k);
-                    density[i] = now;
-                    removed += SolidPart(old) - SolidPart(now); // weaker ice is still there: it gives no water yet
-                    changed = true;
-                }
+                IceChunk chunk = chunks[ChunkIndex(x, y, z)];
+                if (chunk.IsQueued) continue;
+                chunk.IsQueued = true;
+                dirtyChunks.Enqueue(chunk);
             }
         }
+        #endregion
 
-        if (!changed) return 0f;
-        Version++;
-
-        // Ice one voxel thin can't be drawn by marching cubes: it shows as floating flakes full of holes.
-        // Melt every solid point that has air on both sides along any axis (box grown by 1: neighbours changed too).
-        min = Vector3Int.Max(min - Vector3Int.one, Vector3Int.one);
-        max = Vector3Int.Min(max + Vector3Int.one, PointCount - Vector3Int.one * 2);
-        for (int z = min.z; z <= max.z; z++)
+        #region Melting
+        // Lowers the density inside a sphere, more in the centre. 'amount' is the loss there in this frame.
+        // Returns the ice that disappeared, in voxels
+        public float Melt(Vector3 worldCenter, float radius, float amount)
         {
+            if (!meltable || amount <= 0f || radius < 0.01f) return 0f;
+
+            // Only the box around the sphere, from metres to grid points
+            Vector3 center = transform.InverseTransformPoint(worldCenter);
+            Vector3Int min = Vector3Int.Max(Vector3Int.FloorToInt((center - Vector3.one * radius) / voxelSize), Vector3Int.zero);
+            Vector3Int max = Vector3Int.Min(Vector3Int.CeilToInt((center + Vector3.one * radius) / voxelSize), CellCount);
+
+            float removed = 0f;
+            bool changed = false;
+            for (int z = min.z; z <= max.z; z++)
             for (int y = min.y; y <= max.y; y++)
+            for (int x = min.x; x <= max.x; x++)
             {
-                for (int x = min.x; x <= max.x; x++)
-                {
-                    int i = Index(x, y, z);
-                    float d = density[i];
-                    if (d < IsoLevel) continue;
+                // (1 - t*t)^2 with t = distance / radius: 1 in the centre, 0 at the edge, no steps. sqrMagnitude avoids the root
+                float falloff = 1f - (GetLocalPosition(new Vector3Int(x, y, z)) - center).sqrMagnitude / (radius * radius);
+                int i = Index(x, y, z);
+                float before = density[i];
+                if (falloff < 0f || before <= 0f) continue;
 
-                    bool thin = (density[Index(x - 1, y, z)] < IsoLevel && density[Index(x + 1, y, z)] < IsoLevel)
-                             || (density[Index(x, y - 1, z)] < IsoLevel && density[Index(x, y + 1, z)] < IsoLevel)
-                             || (density[Index(x, y, z - 1)] < IsoLevel && density[Index(x, y, z + 1)] < IsoLevel);
-                    if (!thin) continue;
-
-                    density[i] = 0f;
-                    removed += SolidPart(d); // it melts, so it counts as water too
-                }
+                density[i] = Mathf.Max(0f, before - amount * falloff * falloff);
+                removed += SolidPart(before) - SolidPart(density[i]);
+                changed = true;
             }
+            if (!changed) return 0f;
+
+            // The neighbours of the box changed too
+            min = Vector3Int.Max(min - Vector3Int.one, Vector3Int.one);
+            max = Vector3Int.Min(max + Vector3Int.one, CellCount - Vector3Int.one);
+            removed += RemoveThinIce(min, max);
+
+            Version++;
+            MarkDirtyPoints(min, max); // once per melt, not once per point
+            return removed;
         }
 
-        // One dirty call per melt, never one per point
-        MarkDirtyPoints(min, max);
-        return removed;
+        // Marching cubes can't draw ice one voxel thin: it shows floating flakes. It melts too, and counts as water
+        float RemoveThinIce(Vector3Int min, Vector3Int max)
+        {
+            int stepY = PointCount.x, stepZ = PointCount.x * PointCount.y; // to the next point in Y and Z, see Index
+            float removed = 0f;
+            for (int z = min.z; z <= max.z; z++)
+            for (int y = min.y; y <= max.y; y++)
+            for (int x = min.x; x <= max.x; x++)
+            {
+                int i = Index(x, y, z);
+                if (density[i] < IsoLevel || !(AirOnBothSides(i, 1) || AirOnBothSides(i, stepY) || AirOnBothSides(i, stepZ))) continue;
+                removed += SolidPart(density[i]);
+                density[i] = 0f;
+            }
+            return removed;
+        }
+
+        bool AirOnBothSides(int i, int step) => density[i - step] < IsoLevel && density[i + step] < IsoLevel;
+
+        // How much of a voxel looks solid, 0..1. The surface is at IsoLevel, so the change happens around it:
+        // counting the density itself gave almost twice the litres of the hole you see
+        static float SolidPart(float density) => Mathf.Clamp01((density - IsoLevel) * 2f + 0.5f);
+
+        public float DensityToLitres(float amount) => amount * voxelSize * voxelSize * voxelSize * 1000f;
+        #endregion
+
+        // Limits of the volume, its chunks (red = waiting to be rebuilt) and one layer of points (red = solid)
+        void OnDrawGizmosSelected()
+        {
+            Gizmos.matrix = transform.localToWorldMatrix;
+            Gizmos.color = Color.cyan;
+            Gizmos.DrawWireCube(size * 0.5f, size);
+
+            for (int x = 0; x < PointCount.x; x++)
+            for (int z = 0; z < PointCount.z; z++)
+            {
+                var point = new Vector3Int(x, gizmoSliceY, z);
+                Gizmos.color = Color.Lerp(Color.blue, Color.red, GetDensity(point));
+                Gizmos.DrawCube(GetLocalPosition(point), Vector3.one * voxelSize * 0.5f);
+            }
+
+            for (int i = 0; chunks != null && i < chunks.Length; i++)
+            {
+                if (!chunks[i]) continue;
+                GetChunkCubeRange(chunks[i].Coord, out Vector3Int min, out Vector3Int max);
+                Gizmos.color = chunks[i].IsQueued ? Color.red : Color.green;
+                Gizmos.DrawWireCube((Vector3)(min + max) * 0.5f * voxelSize, (Vector3)(max - min) * voxelSize);
+            }
+        }
     }
-
-    // How much of a voxel looks solid, 0..1. The surface is drawn at IsoLevel, so the change happens around it.
-    // Counting the density itself gave almost twice the litres of the hole you could see
-    static float SolidPart(float density) => Mathf.Clamp01((density - IsoLevel) * 2f + 0.5f);
-
-    // The only density -> litres conversion: one unit fills one voxel (0.25³ m³ = 15.625 L)
-    public float DensityToLitres(float amount)
-    {
-        return amount * voxelSize * voxelSize * voxelSize * 1000f;
-    }
-
-    #endregion
-
 }

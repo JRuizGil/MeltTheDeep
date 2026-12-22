@@ -1,115 +1,91 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 
-// First-person player: moves with WASD/stick and looks with mouse/stick (new Input System).
-public class PlayerController : MonoBehaviour
+namespace MeltTheDeep.Player
 {
-    // Input actions assigned in the Inspector (move = Vector2, look = Vector2)
-    [SerializeField] InputActionReference moveAction, lookAction;
-    InputAction jumpAction; // taken from the same action map as moveAction
-    // Object holding the camera; it tilts up/down while the body turns left/right
-    [SerializeField] Transform cameraPivot;
-    [SerializeField] float moveSpeed = 5f, lookSpeed = 0.1f;
-    // gravity is negative (pulls down); maxPitch stops the camera from flipping over
-    [SerializeField] float gravity = -20f, maxPitch = 85f;
-    [SerializeField] float coyoteTime = 0.15f, jumpBufferTime = 0.15f;
+    // First-person player: walks, looks with the mouse and jumps.
+    [RequireComponent(typeof(CharacterController))]
+    public class PlayerController : MonoBehaviour
+    {
+        [SerializeField] InputActionReference moveAction, lookAction;
+        [Tooltip("Holds the camera. It tilts up and down; the body only turns left and right")]
+        [SerializeField] Transform cameraPivot;
+        [SerializeField] float moveSpeed = 5f, lookSpeed = 0.1f;
+        [Tooltip("Degrees. Under 90, or the camera would flip over")]
+        [SerializeField] float maxPitch = 85f;
 
-    public float coyoteTimer, jumpBufferTimer, jumphHeight = 2f; 
+        [Header("Jump")]
+        [SerializeField] float gravity = -20f;
+        [FormerlySerializedAs("jumphHeight")]
+        [SerializeField] float jumpHeight = 2f;
+        [Tooltip("Seconds: you can still jump just after leaving the ground, or press just before landing")]
+        [SerializeField] float coyoteTime = 0.15f, jumpBufferTime = 0.15f;
 
-    float pitch, verticalVelocity; // pitch = current up/down camera angle
-    CharacterController characterController;
+        const float GroundStick = -2f; // small push down: without it isGrounded flickers
 
-    #region Unity Methods
-    void Awake()
-    {
-        // Get the CharacterController on this same object
-        characterController = GetComponent<CharacterController>();
-    }
-    void OnEnable()
-    {
-        // Input actions only work after Enable()
-        moveAction.action.Enable();
-        lookAction.action.Enable();
-        jumpAction = moveAction.action.actionMap.FindAction("Jump", true);
-        jumpAction.Enable();
-        jumpAction.performed += OnJumpPerformed;
-    }
-    void OnDisable()
-    {
-        // Turn them off again so nothing reads input while disabled
-        moveAction.action.Disable();
-        lookAction.action.Disable();
-        jumpAction.performed -= OnJumpPerformed;
-        jumpAction.Disable();
-    }
-    void Update()
-    {
-        // Run every frame: first look, then move
-        HandleLook(lookAction.action);
-        HandleMove(moveAction.action);
-    }
-    void HandleLook(InputAction lookAction)
-    {
-        Vector2 lookInput = lookAction.ReadValue<Vector2>();
-        // Mouse up should look up, so subtract Y; then clamp so we can't look past straight up/down
-        pitch -= lookInput.y * lookSpeed;
-        pitch = Mathf.Clamp(pitch, -maxPitch, maxPitch);
-        // Camera tilts up/down (local X), whole body turns left/right (world Y)
-        cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
-        transform.Rotate(Vector3.up * lookInput.x * lookSpeed);
-    }
-    void HandleMove(InputAction moveAction)
-    {
-        Vector2 moveInput = moveAction.ReadValue<Vector2>();
-        // Convert input into a direction relative to where the player faces
-        Vector3 move = transform.right * moveInput.x + transform.forward * moveInput.y;
-        // Gravity keeps adding downward speed every frame
-        verticalVelocity += gravity * Time.deltaTime;
-        move.y = verticalVelocity;
-        // Speed only applies to horizontal movement (not to falling)
-        move.x *= moveSpeed;
-        move.z *= moveSpeed;
-        characterController.Move(move * Time.deltaTime);
-        // Handle jumping with coyote time and jump buffering
-        if (IsGrounded())
+        CharacterController controller;
+        InputAction jumpAction; // from the same action map as moveAction
+        float pitch, verticalVelocity, coyoteTimer, jumpBufferTimer;
+
+        void Awake() => controller = GetComponent<CharacterController>();
+
+        void OnEnable()
         {
-            coyoteTimer = coyoteTime;
-            if (verticalVelocity < 0f)
-            {
-                verticalVelocity = -2f;
-            }
-        }
-        else
-        {
-            coyoteTimer -= Time.deltaTime;
+            // Input actions read nothing until they are enabled
+            moveAction.action.Enable();
+            lookAction.action.Enable();
+            jumpAction = moveAction.action.actionMap.FindAction("Jump", true);
+            jumpAction.Enable();
         }
 
-        if (jumpBufferTimer > 0f)
+        void OnDisable()
         {
-            jumpBufferTimer -= Time.deltaTime;
-            if (coyoteTimer > 0f)
-            {
-                verticalVelocity = Mathf.Sqrt(-2f * gravity * jumphHeight);
-                jumpBufferTimer = 0f;
-                coyoteTimer = 0f;
-            }
+            moveAction.action.Disable();
+            lookAction.action.Disable();
+            jumpAction.Disable();
         }
-    }
-    // Called by the Input System when the jump button is pressed
-    void OnJumpPerformed(InputAction.CallbackContext context)
-    {
-        jumpBufferTimer = jumpBufferTime;
-    }   
-    // True when the CharacterController touched the ground in its last Move
-    bool IsGrounded()
-    {
-        return characterController.isGrounded;
-    }
-    #endregion
-    void Start()
-    {
-        // Hide the mouse cursor and lock it to the screen center
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+
+        void Start()
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        void Update()
+        {
+            Look();
+            Move();
+            Jump();
+        }
+
+        // No deltaTime: the mouse delta already is what it moved in this frame
+        void Look()
+        {
+            Vector2 look = lookAction.action.ReadValue<Vector2>() * lookSpeed;
+            pitch = Mathf.Clamp(pitch - look.y, -maxPitch, maxPitch); // looking up is a negative angle in X
+            cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+            transform.Rotate(0f, look.x, 0f);
+        }
+
+        void Move()
+        {
+            Vector2 input = moveAction.action.ReadValue<Vector2>();
+            verticalVelocity += gravity * Time.deltaTime;
+            Vector3 velocity = (transform.right * input.x + transform.forward * input.y) * moveSpeed + Vector3.up * verticalVelocity;
+            controller.Move(velocity * Time.deltaTime);
+        }
+
+        // After Move: isGrounded tells what happened in the last one
+        void Jump()
+        {
+            coyoteTimer = controller.isGrounded ? coyoteTime : coyoteTimer - Time.deltaTime;
+            jumpBufferTimer = jumpAction.WasPressedThisFrame() ? jumpBufferTime : jumpBufferTimer - Time.deltaTime;
+            if (controller.isGrounded && verticalVelocity < 0f) verticalVelocity = GroundStick;
+
+            if (jumpBufferTimer <= 0f || coyoteTimer <= 0f) return;
+            verticalVelocity = Mathf.Sqrt(-2f * gravity * jumpHeight); // speed that reaches exactly jumpHeight
+            jumpBufferTimer = coyoteTimer = 0f;
+        }
     }
 }

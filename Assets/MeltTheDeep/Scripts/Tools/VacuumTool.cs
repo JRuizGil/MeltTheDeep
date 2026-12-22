@@ -28,11 +28,7 @@ namespace MeltTheDeep.Tools
         [Tooltip("Closer than this the drop goes into the tank")]
         [SerializeField, Min(0.05f)] float absorbDistance = 0.3f;
 
-        [Header("Debug")]
-        [SerializeField] bool logTank;
-
         public bool IsSucking { get; private set; }
-        float nextLogTime;
 
         void Awake()
         {
@@ -59,12 +55,6 @@ namespace MeltTheDeep.Tools
         {
             IsSucking = vacuumAction.action.IsPressed() && !jetTool.IsFiring && !tank.IsFull;
             if (emptyAction.action.WasPressedThisFrame()) tank.Empty();
-
-            if (logTank && IsSucking && Time.time >= nextLogTime)
-            {
-                nextLogTime = Time.time + 1f;
-                Debug.Log($"Tank {tank.Current:F0} / {tank.Capacity:F0} L");
-            }
         }
 
         void FixedUpdate()

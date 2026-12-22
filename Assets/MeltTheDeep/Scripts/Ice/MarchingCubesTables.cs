@@ -1,9 +1,9 @@
 using UnityEngine;
-using System.Collections.Generic;
+
+namespace MeltTheDeep.Ice
+{
 public static class MarchingCubesTables
 {
-    // Unused leftover buffer (the mesher has its own); safe to delete
-    static float[] density = new float[8];
     // Constant lookup tables for Marching Cubes. Source: Paul Bourke, "Polygonising a scalar field"
     // https://paulbourke.net/geometry/polygonise/
     // EdgeTable[cubeIndex]   -> 12-bit mask: which cube edges the surface crosses
@@ -304,7 +304,7 @@ public static readonly int[,] TriTable =
 {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}
     };
     #endregion
-    
+
     // Offset of each of the 8 cube corners from the cube's lowest corner (x, y, z)
     public static readonly Vector3Int[] CornerOffsets =
     {
@@ -335,6 +335,5 @@ public static readonly int[,] TriTable =
         {2, 6},
         {3, 7}
     };
-    
-    
+}
 }

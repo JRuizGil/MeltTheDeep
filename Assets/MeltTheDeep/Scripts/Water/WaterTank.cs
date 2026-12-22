@@ -14,7 +14,7 @@ namespace MeltTheDeep.Water
         public float Fraction => Current / capacity;
         public bool IsFull => Current >= capacity;
 
-        // Only when the amount changes. The HUD will listen to it instead of asking every frame
+        // Only when the amount changes. The HUD listens to it instead of asking every frame
         public event System.Action Changed;
 
         // Returns the litres that really went in

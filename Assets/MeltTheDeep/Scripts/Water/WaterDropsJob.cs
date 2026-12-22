@@ -1,3 +1,4 @@
+using MeltTheDeep.Ice;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
@@ -48,11 +49,8 @@ namespace MeltTheDeep.Water
         [ReadOnly] public NativeArray<float> density;
         public float3 boundsMin, boundsMax; // the pool: closed on the sides and below, open above
 
-        public float dt, share, gravity, drag, contactDrag, separation, cohesion, viscosity;
-        public float support;
+        public float dt, share, gravity, drag, contactDrag, separation, cohesion, viscosity, support, iceGap;
         public int passes;
-        public float iceGap;
-        float maxMerged;
         public int mergeFrom; // drops merge only while there are more than this
 
         public Suction suction;
@@ -61,6 +59,8 @@ namespace MeltTheDeep.Water
         const float Reach = 1.5f; // how far a drop notices its neighbours, in times the touching distance
         const float KeptWhenReleased = 0.1f; // when the vacuum stops, the drops fall instead of flying on past the player
         const int Substeps = 2; // two small moves instead of a long one, or fast drops would cross thin ice
+
+        float maxMerged; // litres of the biggest drop a fusion can make
 
         public void Execute()
         {

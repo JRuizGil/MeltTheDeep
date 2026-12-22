@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Jobs;
 using UnityEngine;
@@ -39,7 +40,7 @@ namespace MeltTheDeep.Water
 
             new DropMatricesJob
             {
-                drops = water.Drops, matrices = matrices, 
+                drops = water.Drops, matrices = matrices,
                 stretchPerSpeed = stretchPerSpeed, maxStretch = maxStretch,
                 ahead = Time.time - Time.fixedTime
             }.Schedule().Complete();
@@ -57,7 +58,7 @@ namespace MeltTheDeep.Water
         static Mesh BuildSphere(int sides, int rings)
         {
             var vertices = new Vector3[(sides + 1) * (rings + 1)];
-            var triangles = new System.Collections.Generic.List<int>();
+            var triangles = new List<int>();
             for (int r = 0; r <= rings; r++)
                 for (int s = 0; s <= sides; s++)
                 {
