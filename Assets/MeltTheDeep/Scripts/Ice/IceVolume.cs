@@ -79,7 +79,6 @@ public class IceVolume : MonoBehaviour
         PointCount = CellCount + Vector3Int.one;
         // One flat array holding every point of the grid
         density = new float[PointCount.x * PointCount.y * PointCount.z];
-        Debug.Log($"Grid {PointCount.x}x{PointCount.y}x{PointCount.z} = {density.Length} points");
         for (int z = 0; z < PointCount.z; z++)
         {
             for (int y = 0; y < PointCount.y; y++)
