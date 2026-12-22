@@ -59,6 +59,7 @@ namespace MeltTheDeep.Water
         public NativeReference<float> absorbed; // out: litres that reached the nozzle in this step
 
         const float Reach = 1.5f; // how far a drop notices its neighbours, in times the touching distance
+        const float KeptWhenReleased = 0.1f; // when the vacuum stops, the drops fall instead of flying on past the player
         const int Substeps = 2; // two small moves instead of a long one, or fast drops would cross thin ice
 
         public void Execute()
@@ -202,10 +203,12 @@ namespace MeltTheDeep.Water
                 float taken = math.min(d.litres, suction.room - absorbed.Value); // what does not fit stays in the drop
                 d.litres -= taken;
                 absorbed.Value += taken;
-                return true;
+                return d.litres <= 0f; // the tank is full: let go of what is left
             }
             // Dot product = cosine of the angle: inside the cone when it is bigger than the one of the half angle
-            if (distance > suction.range || math.dot(suction.forward, -toNozzle / distance) < suction.cosHalfAngle) return false;
+            bool inCone = math.dot(suction.forward, -toNozzle / distance) >= suction.cosHalfAngle;
+            // The cone only chooses new drops. One already caught follows the nozzle until it goes in, even if the player turns
+            if (distance > suction.range || (!inCone && !d.pulled)) return false;
 
             // Correct the velocity instead of adding a force: a plain pull would throw the drops past the nozzle
             float3 wanted = toNozzle / distance * suction.pullSpeed * math.lerp(1f, 0.5f, distance / suction.range);
@@ -216,7 +219,9 @@ namespace MeltTheDeep.Water
         void Move(ref Drop d, float step)
         {
             d.velocity.y += gravity * step;
+            bool wasPulled = d.pulled;
             d.pulled = Suck(ref d, step);
+            if (wasPulled && !d.pulled) d.velocity *= KeptWhenReleased;
             if (d.litres <= 0f) return;
             d.velocity /= 1f + drag * step;
             float maxSpeed = 0.11f / step; // less than half a voxel per move
