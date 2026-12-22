@@ -1,7 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
-using System.Linq;
-using System;
+using Unity.Collections;
 
 // Holds a 3D grid of "ice density" values (0 = empty, 1 = solid) and shows it as a mesh
 // built with Marching Cubes. Attach to an empty GameObject.
@@ -24,15 +23,6 @@ public class IceVolume : MonoBehaviour
 
     [SerializeField] private int gizmoSliceY = 0; // which horizontal layer to draw as debug gizmos
 
-    // Child object that displays and collides with the ice mesh
-    /*
-    private GameObject meshObject;
-    private MeshFilter meshFilter;
-    private MeshRenderer meshRenderer;
-    private MeshCollider meshCollider;
-    */
-
-    private Mesh iceMesh;
     [SerializeField] private Material iceMaterial;
     // Reusable lists that hold the mesh data before sending it to the Mesh
     private List<Vector3> vertices = new List<Vector3>();
@@ -61,6 +51,14 @@ public class IceVolume : MonoBehaviour
     #endregion
 
     public bool Meltable => meltable;
+    public float VoxelSize => voxelSize;
+    public bool HasData => density != null;
+    // Grows every time the ice changes, so the water knows when its copy is old
+    public int Version { get; private set; }
+
+    // Copies all the densities to 'target' from position 'start' (the water job reads them on another thread)
+    public void CopyDensityTo(NativeArray<float> target, int start) =>
+        NativeArray<float>.Copy(density, 0, target, start, density.Length);
 
     // Creates the density array from size and voxelSize and fills it with the chosen shape.
     // Returns false (and builds nothing) if the setup is invalid.
@@ -95,58 +93,13 @@ public class IceVolume : MonoBehaviour
                 }
             }
         }
+        Version++;
         return true;
     }
 
     // Right-click the component in the Inspector > "Generate Ice" to fill the grid without Play
     [ContextMenu("Generate Ice")]
     void GenerateIce() => Initialize();
-    /*
-    #region Tests (use with size = 0.25 -> 1 cell, 2x2x2 points, Play mode only)
-    // Right-click menu tests: one cube with few corners active, to check each Marching Cubes case
-    [ContextMenu("Test: one corner")]
-    public void TestCorner()
-    {
-        TestPoints(new Vector3Int(0, 0, 0));
-    }
-
-    [ContextMenu("Test: two adjacent corners")]
-    public void TestTwoCorners()
-    {
-        TestPoints(new Vector3Int(0, 0, 0), new Vector3Int(1, 0, 0));
-    }
-
-    [ContextMenu("Test: all eight")]
-    public void TestEightCorners()
-    {
-        var points = new List<Vector3Int>();
-        for (int z = 0; z < 2; z++)
-            for (int y = 0; y < 2; y++)
-                for (int x = 0; x < 2; x++)
-                    points.Add(new Vector3Int(x, y, z));
-        TestPoints(points.ToArray());
-    }
-
-    // Runs Initialize, sets the 8 densities to 0, turns on only the given points, then rebuilds the mesh
-    void TestPoints(params Vector3Int[] active)
-    {
-        if (!Application.isPlaying)
-        {
-            Debug.LogWarning("Run the tests in Play mode: iceMesh and the collider are created in Awake.");
-            return;
-        }
-        Initialize();
-        // Clear the 2x2x2 corners first (Initialize may have filled some of them)
-        for (int z = 0; z < 2; z++)
-            for (int y = 0; y < 2; y++)
-                for (int x = 0; x < 2; x++)
-                    SetDensity(x, y, z, 0f);
-        foreach (var p in active)
-            SetDensity(p.x, p.y, p.z, 1f);
-        RebuildMesh();
-    }
-    #endregion
-    */
     // Signed distance (metres, > 0 = solid) to density, with a smooth 1-voxel edge for marching cubes
     float ToDensity(float d) => Mathf.Clamp01(0.5f + d / voxelSize);
 
@@ -241,6 +194,7 @@ public class IceVolume : MonoBehaviour
         if (InBounds(x, y, z))
         {
             density[Index(x, y, z)] = value;
+            Version++;
         }
     }
     #endregion
@@ -286,57 +240,6 @@ public class IceVolume : MonoBehaviour
             }
         }
     }
-/*
-    // Creates a child object "IceMesh" with MeshFilter (holds the mesh), MeshRenderer (draws it)
-    // and MeshCollider (so the player can walk on it)
-    void CreateMeshObject()
-    {
-        meshObject = new GameObject("IceMesh");
-        meshObject.transform.SetParent(transform);
-        meshObject.transform.localPosition = Vector3.zero;
-        meshFilter = meshObject.AddComponent<MeshFilter>();
-        meshRenderer = meshObject.AddComponent<MeshRenderer>();
-        meshCollider = meshObject.AddComponent<MeshCollider>();
-
-        // Material is assigned in the Inspector (ice look: light blue, high smoothness, opaque)
-        if (iceMaterial != null)
-        {
-            meshRenderer.material = iceMaterial;
-        }
-        else
-        {
-            Debug.LogWarning("Ice material is not assigned in the Inspector.");
-        }
-
-        // UInt32 indices allow more than 65535 vertices in one mesh
-        iceMesh = new Mesh
-        {
-            indexFormat = UnityEngine.Rendering.IndexFormat.UInt32
-        };
-        meshFilter.sharedMesh = iceMesh;
-
-    }
-    // Recomputes the whole mesh from the density grid and updates the collider
-    void RebuildMesh()
-    {
-        // 1. Empty the lists from the previous build
-        vertices.Clear();
-        normals.Clear();
-        triangles.Clear();
-        // 2. Let Marching Cubes fill them for the whole grid
-        MarchingCubesMesher.Build(this, Vector3Int.zero, CellCount, vertices, normals, triangles, IsoLevel);
-        // 3. Send the new data to the Mesh
-        iceMesh.Clear();
-        iceMesh.SetVertices(vertices);
-        iceMesh.SetNormals(normals);
-        iceMesh.SetTriangles(triangles, 0);
-        // 4. Set the collider to null first, then to the mesh, to force it to refresh;
-        //    without a valid collider the player would fall through the ice
-        meshCollider.sharedMesh = null;
-        meshCollider.sharedMesh = iceMesh;
-        Debug.Log($"[{name}] mesh ({fillMode}): {vertices.Count} vertices, {triangles.Count / 3} triangles");
-    }
-*/
     #region GenerateChunks
     int ChunkIndex(int x, int y, int z)
     {
@@ -500,6 +403,7 @@ public class IceVolume : MonoBehaviour
         }
 
         if (removed <= 0f) return 0f;
+        Version++;
 
         // Ice one voxel thin can't be drawn by marching cubes: it shows as floating flakes full of holes.
         // Melt every solid point that has air on both sides along any axis (box grown by 1: neighbours changed too).

@@ -397,6 +397,82 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 426482409}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &432404877
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 432404880}
+  - component: {fileID: 432404879}
+  - component: {fileID: 432404878}
+  m_Layer: 0
+  m_Name: Water
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &432404878
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 432404877}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bd1aa8a5334add40a0ff589e8959ae4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MeltTheDeep.Water.WaterDropsRenderer
+  material: {fileID: 2100000, guid: 68e2f0cf4dd8bad4e955a97d8f0a87f9, type: 2}
+  stretchPerSpeed: 0.3
+  maxStretch: 4
+--- !u!114 &432404879
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 432404877}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a298323a3ad09a4fb98f5abb87d8477, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MeltTheDeep.Water.WaterDrops
+  jetTool: {fileID: 348648178}
+  volumes:
+  - {fileID: 2114312692}
+  - {fileID: 1239183962}
+  maxDrops: 1000
+  radius: 0.04
+  maxDropsPerStep: 3
+  minLitresPerDrop: 0.25
+  mergeAtFill: 0.85
+  spawnSpeed: 0.6
+  gravity: -9.81
+  drag: 0.4
+  contactDrag: 1.5
+  separation: 0.6
+  cohesion: 1.5
+  viscosity: 2
+--- !u!4 &432404880
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 432404877}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &652719415
 GameObject:
   m_ObjectHideFlags: 0
@@ -737,71 +813,6 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1239183961}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1490747708
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1490747711}
-  - component: {fileID: 1490747710}
-  - component: {fileID: 1490747709}
-  m_Layer: 0
-  m_Name: WaterBalls
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1490747709
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1490747708}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 60e60917e04c4a24d9cf7db485c97539, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MeltTheDeep.Water.WaterSpawner
-  jetTool: {fileID: 348648178}
-  pool: {fileID: 1490747710}
-  litresPerBall: 20
-  maxBallsPerMelt: 4
-  spawnGap: 0.1
-  spawnJitter: 0.08
---- !u!114 &1490747710
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1490747708}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 89a52b7ad2bdbc342b088f11d6ba39f5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MeltTheDeep.Water.WaterBallPool
-  prefab: {fileID: 1056712556305853223, guid: 8774bb54704d9f247bddf88b7c3e99c2, type: 3}
-  maxActive: 150
---- !u!4 &1490747711
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1490747708}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -1260,4 +1271,4 @@ SceneRoots:
   - {fileID: 2098543187}
   - {fileID: 2114312691}
   - {fileID: 1239183963}
-  - {fileID: 1490747711}
+  - {fileID: 432404880}

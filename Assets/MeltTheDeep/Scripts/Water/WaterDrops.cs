@@ -1,0 +1,157 @@
+using MeltTheDeep.Tools;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace MeltTheDeep.Water
+{
+    // The loose water: up to 1000 drops that are not GameObjects. It creates them from the melted litres
+    // and moves them with WaterDropsJob. WaterDropsRenderer draws them.
+    public class WaterDrops : MonoBehaviour
+    {
+        [SerializeField] JetTool jetTool;
+        [Tooltip("Ice and rock the drops collide with")]
+        [SerializeField] IceVolume[] volumes;
+
+        [Header("Drops")]
+        [SerializeField, Range(16, 1000)] int maxDrops = 1000;
+        [SerializeField, Min(0.01f)] float radius = 0.04f;
+        [Tooltip("With a strong jet the drops carry more litres, there are not more of them")]
+        [SerializeField, Min(1)] int maxDropsPerStep = 3;
+        [SerializeField, Min(0.01f)] float minLitresPerDrop = 0.25f;
+        [Tooltip("From this share of the maximum, drops that touch merge to make room")]
+        [SerializeField, Range(0.1f, 1f)] float mergeAtFill = 0.85f;
+        [SerializeField, Min(0f)] float spawnSpeed = 0.6f;
+
+        [Header("Motion")]
+        [SerializeField] float gravity = -9.81f;
+        [SerializeField, Min(0f)] float drag = 0.4f;
+        [SerializeField, Min(0f)] float contactDrag = 1.5f;
+        [SerializeField, Range(0f, 1f)] float separation = 0.6f;
+        [SerializeField, Min(0f)] float cohesion = 1.5f;
+        [SerializeField, Min(0f)] float viscosity = 2f;
+
+        NativeList<Drop> drops;
+        NativeParallelMultiHashMap<int3, int> cells;
+        NativeArray<IceGrid> grids;
+        NativeArray<float> density; // copy of the densities of all the volumes, one after another
+        int[] copiedVersion;
+        Bounds pool;
+
+        float pendingLitres; // melted water that is not a drop yet
+        Vector3 spawnPoint, spawnDirection;
+
+        public NativeList<Drop> Drops => drops;
+        public int MaxDrops => maxDrops;
+        public float Radius => radius;
+        public Bounds Pool => pool;
+
+        // Litres in the pool. Melted litres and this must always match: water is never lost
+        public float TotalLitres
+        {
+            get
+            {
+                float sum = pendingLitres;
+                for (int i = 0; i < drops.Length; i++) sum += drops[i].litres;
+                return sum;
+            }
+        }
+
+        void Awake()
+        {
+            // Native memory is not cleaned by the garbage collector: OnDestroy has to free it
+            drops = new NativeList<Drop>(maxDrops, Allocator.Persistent);
+            cells = new NativeParallelMultiHashMap<int3, int>(maxDrops, Allocator.Persistent);
+        }
+
+        // Start and not Awake: the volumes create their densities in their own Awake
+        void Start()
+        {
+            grids = new NativeArray<IceGrid>(volumes.Length, Allocator.Persistent);
+            copiedVersion = new int[volumes.Length];
+            int total = 0;
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                IceVolume v = volumes[i];
+                if (v == null || !v.HasData)
+                {
+                    Debug.LogError("WaterDrops: every volume must be assigned and active.", this);
+                    enabled = false;
+                    return;
+                }
+                Vector3Int p = v.PointCount;
+                grids[i] = new IceGrid { origin = v.transform.position, points = new int3(p.x, p.y, p.z), voxel = v.VoxelSize, start = total };
+                total += p.x * p.y * p.z;
+
+                var box = new Bounds();
+                box.SetMinMax(v.transform.position, v.transform.position + (Vector3)v.CellCount * v.VoxelSize);
+                if (i == 0) pool = box; else pool.Encapsulate(box);
+            }
+            density = new NativeArray<float>(total, Allocator.Persistent);
+        }
+
+        void OnDestroy()
+        {
+            if (drops.IsCreated) drops.Dispose();
+            if (cells.IsCreated) cells.Dispose();
+            if (grids.IsCreated) grids.Dispose();
+            if (density.IsCreated) density.Dispose();
+        }
+
+        void OnEnable()  { if (jetTool) jetTool.Melted += AddLitres; }
+        void OnDisable() { if (jetTool) jetTool.Melted -= AddLitres; }
+
+        void AddLitres(Vector3 point, Vector3 normal, float litres)
+        {
+            pendingLitres += litres;
+            // Back along the jet, not along the normal: the ray came through there, so it is free.
+            // In a narrow hole the normal points at the opposite wall
+            spawnDirection = (jetTool.PlayerCamera.transform.position - point).normalized;
+            spawnPoint = point + spawnDirection * (radius * 4f);
+        }
+
+        void FixedUpdate()
+        {
+            Spawn();
+            if (drops.Length == 0) return;
+            CopyChangedDensity();
+
+            new WaterDropsJob
+            {
+                drops = drops, cells = cells, grids = grids, density = density,
+                boundsMin = pool.min, boundsMax = pool.max,
+                dt = Time.fixedDeltaTime, radius = radius, gravity = gravity, drag = drag, contactDrag = contactDrag,
+                separation = separation, cohesion = cohesion, viscosity = viscosity,
+                mergeFrom = Mathf.RoundToInt(maxDrops * mergeAtFill)
+            }.Schedule().Complete(); // wait here: nothing else touches the drops meanwhile
+        }
+
+        void Spawn()
+        {
+            int count = Mathf.Min(maxDropsPerStep, Mathf.FloorToInt(pendingLitres / minLitresPerDrop));
+            count = Mathf.Min(count, maxDrops - drops.Length); // no room: the water waits
+            if (count <= 0) return;
+
+            float litres = pendingLitres / count;
+            for (int i = 0; i < count; i++)
+                drops.Add(new Drop
+                {
+                    position = spawnPoint + UnityEngine.Random.insideUnitSphere * (radius * 1.5f),
+                    velocity = (spawnDirection + UnityEngine.Random.insideUnitSphere * 0.5f) * spawnSpeed,
+                    litres = litres
+                });
+            pendingLitres = 0f;
+        }
+
+        void CopyChangedDensity()
+        {
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                if (volumes[i].Version == copiedVersion[i]) continue;
+                volumes[i].CopyDensityTo(density, grids[i].start);
+                copiedVersion[i] = volumes[i].Version;
+            }
+        }
+    }
+}
