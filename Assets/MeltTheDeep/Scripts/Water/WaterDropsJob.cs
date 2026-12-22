@@ -241,7 +241,8 @@ namespace MeltTheDeep.Water
                     if (d.pulled)
                     {
                         // Ice between the drop and the nozzle: climb along the surface instead of pushing against it
-                        float3 way = math.normalizesafe(suction.nozzle - d.position) + new float3(0f, 1f, 0f);
+                        float3 way = math.normalizesafe(suction.nozzle - d.position);
+                        if (into.y < 0f) way.y += 1f; // out of a hole is up, but under a roof up is a dead end
                         way -= into * math.dot(way, into);
                         d.velocity = math.normalizesafe(way) * (suction.pullSpeed * 0.5f);
                     }
