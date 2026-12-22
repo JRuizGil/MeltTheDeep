@@ -2,6 +2,8 @@
 *.unity merge=unityyamlmerge eol=lf
 *.prefab merge=unityyamlmerge eol=lf
 *.asset merge=unityyamlmerge eol=lf
+# Binary, not YAML: changing line endings breaks it
+LightingData.asset binary -eol
 *.meta merge=unityyamlmerge eol=lf
 *.mat merge=unityyamlmerge eol=lf
 *.anim merge=unityyamlmerge eol=lf
