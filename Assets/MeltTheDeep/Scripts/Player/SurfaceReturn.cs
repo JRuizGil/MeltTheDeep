@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace MeltTheDeep.Player
 {
     // Takes the player back to the surface: without hot water there is no other way out of a deep hole.
-    // Temporary, until there is a lift.
+    // The lift is the normal way up; this is the way out when the player can't reach it.
     [RequireComponent(typeof(CharacterController))]
     public class SurfaceReturn : MonoBehaviour
     {

@@ -14,6 +14,7 @@ namespace MeltTheDeep.UI
         const float KeyWidth = 62f; // the key and the margins
 
         IUsable shown;
+        string shownText;
 
         void Awake()
         {
@@ -24,11 +25,13 @@ namespace MeltTheDeep.UI
 
         void LateUpdate()
         {
-            if (interactor.Current == shown) return;
+            string text = interactor.Current?.Hint; // the same thing can change what it says
+            if (interactor.Current == shown && text == shownText) return;
             shown = interactor.Current;
+            shownText = text;
             hint.gameObject.SetActive(shown != null);
             if (shown == null) return;
-            label.SetText(shown.Hint);
+            label.SetText(text);
             hint.sizeDelta = new Vector2(KeyWidth + label.preferredWidth, hint.sizeDelta.y); // as wide as its text
         }
     }
