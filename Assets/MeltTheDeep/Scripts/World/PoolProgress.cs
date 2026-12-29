@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MeltTheDeep.World
 {
     // How much ice is melted in each module. The pool is one tall block of ice: a module is only a band of heights.
-    // It adds up the litres of the jet, so nothing has to count the ice again.
+    // It adds up the litres of the jet and of the heaters, so nothing has to count the ice again.
     public class PoolProgress : MonoBehaviour
     {
         [SerializeField] JetTool jetTool;
@@ -37,8 +37,12 @@ namespace MeltTheDeep.World
         public float Fraction(int module) => Mathf.Clamp01(melted[module - 1] / goals[module - 1]);
         public bool IsComplete(int module) => melted[module - 1] >= goals[module - 1];
 
-        void OnMelted(Vector3 point, Vector3 normal, float litres)
+        void OnMelted(Vector3 point, Vector3 normal, float litres) => AddLitres(point, litres);
+
+        // Ice melted at a point, by anything
+        public void AddLitres(Vector3 point, float litres)
         {
+            if (litres <= 0f) return;
             int module = ModuleAt(point.y);
             bool wasComplete = IsComplete(module);
             melted[module - 1] += litres;

@@ -30,8 +30,8 @@ namespace MeltTheDeep.Ice
         [SerializeField] Material iceMaterial;
         [Tooltip("Cubes per side. Bigger = fewer objects, but each rebuild costs more")]
         [SerializeField, Min(1)] int chunkCells = 8;
-        [Tooltip("It must cover all the chunks one melt touches (3 x 3 x 3). Neighbours rebuilt in different frames show cracks")]
-        [SerializeField, Min(1)] int maxRebuildsPerFrame = 27;
+        [Tooltip("It must cover all the chunks one melt touches (4 x 4 x 4 with a heater). Neighbours rebuilt in different frames show cracks")]
+        [SerializeField, Min(1)] int maxRebuildsPerFrame = 64;
 
         [Header("Debug")]
         [Tooltip("Layer of points drawn when the object is selected")]
